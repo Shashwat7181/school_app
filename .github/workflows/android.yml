@@ -1,0 +1,40 @@
+name: Build Signed Release APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Build Release APK
+        run: ./gradlew assembleRelease
+
+      - name: Generate Keystore and Sign APK
+        run: |
+          keytool -genkey -v -keystore sarswati.jks -keyalg RSA -keysize 2048 -validity 10000 -alias sarswati -storepass sarswati123 -keypass sarswati123 -dname "CN=Sarswati, OU=School, O=Sarswati, L=India, S=UP, C=IN"
+          BUILD_TOOLS=$(ls $ANDROID_HOME/build-tools | sort -V | tail -n 1)
+          $ANDROID_HOME/build-tools/$BUILD_TOOLS/zipalign -v -p 4 app/build/outputs/apk/release/app-release-unsigned.apk app-aligned.apk
+          $ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner sign --ks sarswati.jks --ks-pass pass:sarswati123 --key-pass pass:sarswati123 --out Sarswati-Signed.apk app-aligned.apk
+
+      - name: Upload Signed APK and Keystore
+        uses: actions/upload-artifact@v4
+        with:
+          name: Sarswati-App-Files
+          path: |
+            Sarswati-Signed.apk
+            sarswati.jks
