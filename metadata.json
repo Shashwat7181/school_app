@@ -1,0 +1,6 @@
+{
+  "name": "SARASWATI",
+  "description": "Smart School OS for Saraswati Shishu Vidya Mandir, Musafirkhana, Amethi",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
