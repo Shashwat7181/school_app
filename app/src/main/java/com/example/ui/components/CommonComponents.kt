@@ -1,6 +1,11 @@
+/*
+ * SARASWATI Smart School OS
+ * Developed & Authored by Shashwat Mishra
+ */
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -11,8 +16,10 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -27,11 +34,15 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.SupportAgent
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,7 +53,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -58,7 +72,7 @@ import com.example.ui.theme.IndigoMidnight
 import com.example.ui.theme.LocalSaraswatiColors
 import com.example.ui.theme.MonoDataStyle
 import com.example.ui.theme.SaffronBright
-import com.example.utils.AiSahayakEngine
+import com.example.utils.SmartHelpDeskEngine
 import kotlinx.coroutines.delay
 
 enum class BadgeTone { INDIGO, SAFFRON, EMERALD, ROSE, SLATE }
@@ -73,7 +87,7 @@ fun StatusBadge(
     val cs = MaterialTheme.colorScheme
     val (bg, fg) = when (tone) {
         BadgeTone.INDIGO -> cs.primaryContainer to cs.onPrimaryContainer
-        BadgeTone.SAFFRON -> ext.saffronContainer to if (ext.isDark) ext.saffron else Color(0xFF92400E)
+        BadgeTone.SAFFRON -> ext.saffronContainer to if (ext.isDark) ext.saffron else ext.deepIndigo
         BadgeTone.EMERALD -> ext.emeraldContainer to if (ext.isDark) ext.emerald else Color(0xFF065F46)
         BadgeTone.ROSE -> cs.errorContainer to cs.onErrorContainer
         BadgeTone.SLATE -> ext.subtleSurface to ext.mutedText
@@ -107,15 +121,48 @@ fun KpiCard(
 ) {
     val ext = LocalSaraswatiColors.current
     val cs = MaterialTheme.colorScheme
-    Surface(
-        modifier = modifier
-            .then(
-                if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
+    val rimBrush = remember(ext.isDark, accentColor, ext.cardBorder) {
+        Brush.linearGradient(
+            listOf(
+                if (ext.isDark) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.90f),
+                accentColor.copy(alpha = 0.36f),
+                ext.cardBorder,
             ),
+        )
+    }
+    val glassBg = remember(ext.isDark, cs.surface, cs.surfaceVariant, accentColor) {
+        if (ext.isDark) {
+            Brush.verticalGradient(listOf(cs.surface.copy(alpha = 0.92f), cs.surfaceVariant.copy(alpha = 0.78f)))
+        } else {
+            Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.96f), accentColor.copy(alpha = 0.045f)))
+        }
+    }
+    val surfaceMod = if (onClick != null) {
+        val interactionSource = remember { MutableInteractionSource() }
+        val scale by rememberSpringPressScale(interactionSource, pressedScale = 0.96f)
+        modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(MaterialTheme.shapes.medium)
+            .background(glassBg)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            )
+    } else {
+        modifier
+            .clip(MaterialTheme.shapes.medium)
+            .background(glassBg)
+    }
+    Surface(
+        modifier = surfaceMod,
         shape = MaterialTheme.shapes.medium,
-        color = cs.surface,
-        border = BorderStroke(1.dp, ext.cardBorder),
-        tonalElevation = 1.dp,
+        color = Color.Transparent,
+        border = BorderStroke(1.dp, rimBrush),
+        shadowElevation = 0.dp,
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
@@ -133,9 +180,13 @@ fun KpiCard(
                 )
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(accentColor.copy(alpha = 0.14f)),
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(accentColor.copy(alpha = 0.22f), accentColor.copy(alpha = 0.10f)),
+                            ),
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(icon, contentDescription = null, tint = accentColor, modifier = Modifier.size(18.dp))
@@ -246,26 +297,42 @@ fun AnimatedProgressRing(
     val ext = LocalSaraswatiColors.current
     val anim by animateFloatAsState(
         targetValue = progress.coerceIn(0f, 1f),
-        animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing),
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 240f),
         label = "ring",
     )
     Box(modifier = modifier.size(76.dp), contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val stroke = 8.dp.toPx()
             drawArc(
-                color = ext.cardBorder,
+                color = ext.cardBorder.copy(alpha = 0.65f),
                 startAngle = 0f,
                 sweepAngle = 360f,
                 useCenter = false,
                 style = Stroke(width = stroke, cap = StrokeCap.Round),
             )
             drawArc(
-                color = color,
+                brush = Brush.sweepGradient(listOf(color.copy(alpha = 0.72f), color, ext.saffron, color)),
                 startAngle = -90f,
                 sweepAngle = 360f * anim,
                 useCenter = false,
                 style = Stroke(width = stroke, cap = StrokeCap.Round),
             )
+            if (anim > 0.02f) {
+                val angleRad = Math.toRadians((-90f + 360f * anim).toDouble())
+                val radius = (size.minDimension - stroke) / 2f
+                val tipX = size.width / 2f + (radius * cos(angleRad)).toFloat()
+                val tipY = size.height / 2f + (radius * sin(angleRad)).toFloat()
+                drawCircle(
+                    color = color.copy(alpha = 0.35f),
+                    radius = stroke * 0.85f,
+                    center = Offset(tipX, tipY),
+                )
+                drawCircle(
+                    color = Color.White,
+                    radius = stroke * 0.32f,
+                    center = Offset(tipX, tipY),
+                )
+            }
         }
         Text(
             text = label,
@@ -286,7 +353,7 @@ fun AttendanceBarChart(
     LaunchedEffect(points) { triggered = true }
     val growth by animateFloatAsState(
         targetValue = if (triggered) 1f else 0f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
         label = "bars",
     )
 
@@ -314,13 +381,26 @@ fun AttendanceBarChart(
                 val barH = chartHeight * pct * growth
                 val x = idx * barSlot + (barSlot - barWidth) / 2f
                 val y = chartHeight - barH
-                val barColor = if (pt.totalCount == 0) ext.cardBorder else cs.primary
-                drawRoundRect(
-                    color = barColor,
-                    topLeft = Offset(x, y),
-                    size = Size(barWidth, barH),
-                    cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx()),
-                )
+                val corner = CornerRadius(9.dp.toPx(), 9.dp.toPx())
+                if (pt.totalCount == 0) {
+                    drawRoundRect(
+                        color = ext.cardBorder,
+                        topLeft = Offset(x, y),
+                        size = Size(barWidth, barH),
+                        cornerRadius = corner,
+                    )
+                } else {
+                    drawRoundRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(ext.saffron, cs.primary, cs.primary.copy(alpha = 0.8f)),
+                            startY = y,
+                            endY = chartHeight,
+                        ),
+                        topLeft = Offset(x, y),
+                        size = Size(barWidth, barH),
+                        cornerRadius = corner,
+                    )
+                }
             }
         }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
@@ -344,22 +424,32 @@ fun AttendanceBarChart(
 
 @Composable
 fun BouncyEntrance(
-    delayMillis: Int = 0,
+    @Suppress("UNUSED_PARAMETER") delayMillis: Int = 0,
     content: @Composable () -> Unit,
 ) {
-    var visible by remember { mutableStateOf(false) }
+    var played by rememberSaveable { mutableStateOf(false) }
+    val progress = remember { Animatable(if (played) 1f else 0f) }
     LaunchedEffect(Unit) {
-        if (delayMillis > 0) delay(delayMillis.toLong())
-        visible = true
+        if (!played) {
+            progress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 90, easing = FastOutSlowInEasing),
+            )
+            played = true
+        }
     }
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(tween(240)) + slideInVertically(
-            animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow),
-            initialOffsetY = { it / 8 },
-        ),
-    ) {
+    if (played && progress.value >= 0.999f) {
         content()
+    } else {
+        Box(
+            modifier = Modifier.graphicsLayer {
+                val p = progress.value
+                alpha = 0.90f + 0.10f * p
+                translationY = (1f - p) * 6f
+            },
+        ) {
+            content()
+        }
     }
 }
 
@@ -494,7 +584,7 @@ fun GalleryLightboxDialog(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AiSahayakSheet(
+fun SmartHelpDeskSheet(
     messages: List<ChatMessage>,
     role: UserRole?,
     onSend: (String) -> Unit,
@@ -502,7 +592,7 @@ fun AiSahayakSheet(
 ) {
     var input by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
-    val prompts = remember(role) { AiSahayakEngine.getQuickPrompts(role) }
+    val topics = remember(role) { SmartHelpDeskEngine.getQuickTopics(role) }
 
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
@@ -520,20 +610,26 @@ fun AiSahayakSheet(
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp),
         ) {
+            val ext = LocalSaraswatiColors.current
+            val activeFest = com.example.ui.theme.LocalActiveFestival.current
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
-                    .background(Brush.horizontalGradient(listOf(IndigoMidnight, IndigoDeep)))
+                    .background(Brush.horizontalGradient(listOf(ext.heroStart, ext.heroEnd)))
                     .padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = SaffronBright)
+                Icon(
+                    activeFest?.let { festivalAccentVector(it.festival.motif) } ?: Icons.Default.SupportAgent,
+                    contentDescription = null,
+                    tint = ext.saffronGold,
+                )
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("SARASWATI AI Sahayak", style = MaterialTheme.typography.titleMedium, color = Color.White)
+                    Text("SARASWATI Smart Help Desk", style = MaterialTheme.typography.titleMedium, color = Color.White)
                     Text(
-                        "Live Bilingual School Assistant (${role?.shortLabel ?: "Public Campus"})",
+                        "Live Bilingual School Support (${role?.shortLabel ?: "Public Campus"})",
                         style = MaterialTheme.typography.bodySmall,
                         color = Color.White.copy(alpha = 0.8f),
                     )
@@ -548,11 +644,11 @@ fun AiSahayakSheet(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                prompts.forEach { p ->
+                topics.forEach { topic ->
                     SuggestionChip(
-                        onClick = { onSend(p) },
-                        label = { Text(p, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        modifier = Modifier.testTag("ai_chip_${p.take(12).lowercase().replace(' ', '_')}"),
+                        onClick = { onSend(topic) },
+                        label = { Text(topic, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        modifier = Modifier.testTag("help_chip_${topic.take(12).lowercase().replace(' ', '_')}"),
                     )
                 }
             }
@@ -616,7 +712,7 @@ fun AiSahayakSheet(
                     singleLine = true,
                     modifier = Modifier
                         .weight(1f)
-                        .testTag("ai_sahayak_input"),
+                        .testTag("help_desk_input"),
                 )
                 FilledIconButton(
                     onClick = {
@@ -627,9 +723,108 @@ fun AiSahayakSheet(
                     },
                     modifier = Modifier
                         .size(48.dp)
-                        .testTag("ai_sahayak_send_button"),
+                        .testTag("help_desk_send_button"),
                 ) {
                     Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send question")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun AboutDeveloperDialog(
+    onDismiss: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val ext = LocalSaraswatiColors.current
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = cs.surface,
+            border = BorderStroke(1.dp, ext.cardBorder),
+            tonalElevation = 8.dp,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Brush.horizontalGradient(listOf(ext.heroStart, ext.heroEnd)))
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(CircleShape)
+                            .background(ext.saffron),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            "SM",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = ext.heroStart,
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            SchoolConstants.DEVELOPER_NAME,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White,
+                        )
+                        Text(
+                            SchoolConstants.DEVELOPER_ROLE,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ext.saffronGold,
+                        )
+                    }
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Default.Close, contentDescription = "Close developer info", tint = Color.White)
+                    }
+                }
+
+                Text(
+                    "${SchoolConstants.PORTAL_TAGLINE} (${SchoolConstants.APP_VERSION_LABEL})",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    "Architected, designed, and developed end-to-end by ${SchoolConstants.DEVELOPER_NAME} for ${SchoolConstants.SCHOOL_NAME}, ${SchoolConstants.CITY}.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ext.mutedText,
+                )
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = ext.subtleSurface,
+                    border = BorderStroke(1.dp, ext.cardBorder),
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(Icons.Default.Code, contentDescription = null, tint = cs.primary, modifier = Modifier.size(16.dp))
+                            Text("Kotlin · Jetpack Compose · Material 3", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(Icons.Default.VerifiedUser, contentDescription = null, tint = ext.emerald, modifier = Modifier.size(16.dp))
+                            Text("Room Offline Vault · Supabase Cloud Sync · FNV-1a Audit", style = MaterialTheme.typography.labelSmall, color = ext.mutedText)
+                        }
+                    }
+                }
+                Button(
+                    onClick = onDismiss,
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("about_developer_close"),
+                ) {
+                    Text("Close")
                 }
             }
         }

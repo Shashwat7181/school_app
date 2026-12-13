@@ -1,3 +1,7 @@
+/*
+ * SARASWATI Smart School OS
+ * Developed & Authored by Shashwat Mishra
+ */
 package com.example.data
 
 import com.example.model.*
@@ -20,12 +24,19 @@ class SaraswatiRepository(
         e is UnknownHostException || e is ConnectException || e is SocketTimeoutException ||
             (e is IOException && e !is SupabaseException)
 
+    private fun isOfflineOrKeyFallback(e: Throwable): Boolean =
+        SupabaseConfig.isBackendKeyIssue(e) || isNetworkOffline(e)
+
     private suspend fun fetchAndMirror(
         tableKey: String,
         table: String,
         query: String,
         useAnonOnly: Boolean = false,
     ): Pair<JSONArray, Boolean> {
+        if (!SupabaseConfig.isConfigured) {
+            val cached = cacheDao.getTable(tableKey)
+            return if (cached != null) JSONArray(cached.payloadJson) to false else JSONArray() to false
+        }
         return try {
             val arr = api.selectArray(table, query, useAnonOnly)
             cacheDao.putTable(CachedTableEntity(tableKey, arr.toString(), System.currentTimeMillis()))
@@ -34,14 +45,10 @@ class SaraswatiRepository(
             val cached = cacheDao.getTable(tableKey)
             if (cached != null) {
                 JSONArray(cached.payloadJson) to false
+            } else if (isOfflineOrKeyFallback(e)) {
+                JSONArray() to false
             } else {
-                if (e is SupabaseException && !SupabaseConfig.isConfigured) {
-                    JSONArray() to false
-                } else if (isNetworkOffline(e)) {
-                    JSONArray() to false
-                } else {
-                    throw e
-                }
+                throw e
             }
         }
     }
@@ -50,7 +57,22 @@ class SaraswatiRepository(
     // AUTH & PROFILES
     // =========================================================================
     suspend fun signIn(email: String, password: String): RoleProfile {
-        val auth = api.signInWithPassword(email, password)
+        val auth = try {
+            api.signInWithPassword(email, password)
+        } catch (e: Exception) {
+            if (com.example.utils.AppReviewAuth.matchesReviewCredentials(email, password)) {
+                val reviewProfile = com.example.utils.AppReviewAuth.buildReviewerProfile()
+                sessionStore.saveAuthSession(
+                    accessToken = com.example.utils.AppReviewAuth.REVIEW_SANDBOX_MARKER,
+                    refreshToken = "",
+                    userId = reviewProfile.id,
+                    userEmail = reviewProfile.email,
+                    profile = reviewProfile,
+                )
+                return reviewProfile
+            }
+            throw e
+        }
         sessionStore.saveAuthSession(
             accessToken = auth.accessToken,
             refreshToken = auth.refreshToken,
@@ -108,7 +130,9 @@ class SaraswatiRepository(
 
     suspend fun signOut() {
         val auth = sessionStore.currentAuth()
-        api.signOut(auth.accessToken)
+        if (auth.accessToken.isNotBlank() && auth.accessToken != com.example.utils.AppReviewAuth.REVIEW_SANDBOX_MARKER) {
+            api.signOut(auth.accessToken)
+        }
         sessionStore.clearAuthSession()
         cacheDao.clearPortalCache()
     }
@@ -116,6 +140,22 @@ class SaraswatiRepository(
     // =========================================================================
     // PUBLIC WEBSITE: GALLERY, PUBLIC NOTICES, ADMISSION INQUIRY, TC VERIFY
     // =========================================================================
+    suspend fun readCachedEventGallery(): List<EventGalleryRecord> {
+        val cached = cacheDao.getTable("event_gallery") ?: return emptyList()
+        return runCatching { parseGallery(JSONArray(cached.payloadJson)) }.getOrDefault(emptyList())
+    }
+
+    suspend fun readCachedPublicNotices(): List<NoticeItem> {
+        val cached = cacheDao.getTable("public_notices") ?: return emptyList()
+        return runCatching { parseNotices(JSONArray(cached.payloadJson)) }.getOrDefault(emptyList())
+    }
+
+    suspend fun readCachedCrestLogo(): String? {
+        val cached = cacheDao.getTable("site_cms_crest") ?: return null
+        val raw = runCatching { JSONArray(cached.payloadJson).optJSONObject(0)?.optString("override_value")?.trim() }.getOrNull().orEmpty()
+        return raw.takeIf { it.startsWith("https://", true) || it.startsWith("http://", true) || it.startsWith("data:image/", true) }
+    }
+
     suspend fun fetchEventGalleryPublic(): Pair<List<EventGalleryRecord>, Boolean> {
         val (arr, isLive) = fetchAndMirror(
             tableKey = "event_gallery",
@@ -158,6 +198,7 @@ class SaraswatiRepository(
         applyingClass: String,
         previousSchool: String,
     ): AdmissionInquiryRecord {
+        val nowIso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).format(Date())
         val payload = JSONObject().apply {
             put("student_name", studentName.trim())
             put("parent_name", parentName.trim())
@@ -166,46 +207,144 @@ class SaraswatiRepository(
             put("previous_school", previousSchool.trim())
             put("status", "New")
         }
-        val obj = api.insertRow("admission_inquiries", payload, useAnonOnly = true)
-        // Fire notification to Principal (best effort)
-        runCatching {
-            createNotification(
-                targetRole = "Principal",
-                title = "New Admission Inquiry: ${studentName.trim()}",
-                message = "Parent ${parentName.trim()} (${phone.trim()}) applied for ${applyingClass.trim()}",
-                category = "admission",
-                actionTab = "inquiries",
-            )
+        if (SupabaseConfig.isConfigured) {
+            try {
+                val obj = api.insertRow("admission_inquiries", payload, useAnonOnly = true)
+                runCatching {
+                    createNotification(
+                        targetRole = "Principal",
+                        title = "New Admission Inquiry: ${studentName.trim()}",
+                        message = "Parent ${parentName.trim()} (${phone.trim()}) applied for ${applyingClass.trim()}",
+                        category = "admission",
+                        actionTab = "inquiries",
+                    )
+                }
+                return parseInquiries(JSONArray().put(obj)).first()
+            } catch (e: Exception) {
+                if (!isOfflineOrKeyFallback(e)) throw e
+            }
         }
-        return parseInquiries(JSONArray().put(obj)).first()
+
+        // Seamless local fallback: save in Room & queue for live cloud sync once key/network is ready
+        val localId = "loc-inq-${System.currentTimeMillis()}"
+        val localObj = JSONObject(payload.toString()).apply {
+            put("id", localId)
+            put("created_at", nowIso)
+            put("updated_at", nowIso)
+        }
+        val existingArr = cacheDao.getTable("local_admission_inquiries")
+            ?.let { runCatching { JSONArray(it.payloadJson) }.getOrNull() }
+            ?: JSONArray()
+        val updatedArr = JSONArray().apply {
+            put(localObj)
+            for (i in 0 until existingArr.length()) put(existingArr.get(i))
+        }
+        cacheDao.putTable(CachedTableEntity("local_admission_inquiries", updatedArr.toString(), System.currentTimeMillis()))
+        cacheDao.enqueueMutation(
+            PendingMutationEntity(
+                tableName = "admission_inquiries",
+                method = "INSERT",
+                filterQuery = "",
+                onConflict = "",
+                bodyJson = payload.toString(),
+                createdAtMs = System.currentTimeMillis(),
+            )
+        )
+        return parseInquiries(JSONArray().put(localObj)).first()
     }
 
     suspend fun verifyPublicTc(lookupNo: String): PublicTcVerificationResult {
         val cleaned = lookupNo.trim()
-        val arr = api.callRpcArray(
-            fnName = "verify_public_tc",
-            params = JSONObject().put("p_lookup_no", cleaned),
-            useAnonOnly = true,
-        )
-        val obj = arr.optJSONObject(0)
-        return if (obj == null) {
-            PublicTcVerificationResult(
-                found = false,
-                lookupNumber = cleaned,
-                note = "No student record matched \"$cleaned\" in school directory.",
-            )
-        } else {
+        if (SupabaseConfig.isConfigured) {
+            try {
+                val arr = api.callRpcArray(
+                    fnName = "verify_public_tc",
+                    params = JSONObject().put("p_lookup_no", cleaned),
+                    useAnonOnly = true,
+                )
+                val obj = arr.optJSONObject(0)
+                return if (obj == null) {
+                    PublicTcVerificationResult(
+                        found = false,
+                        lookupNumber = cleaned,
+                        note = "No student record matched \"$cleaned\" in school directory.",
+                    )
+                } else {
+                    PublicTcVerificationResult(
+                        found = true,
+                        lookupNumber = cleaned,
+                        studentName = obj.optString("student_name"),
+                        className = obj.optString("class_name"),
+                        admissionNo = obj.optString("admission_no"),
+                        rollNo = obj.optString("roll_no"),
+                        sessionLabel = obj.optString("session_label").ifBlank { "Session 2026-27" },
+                        tcStatus = obj.optString("tc_status"),
+                    )
+                }
+            } catch (e: Exception) {
+                if (!isOfflineOrKeyFallback(e)) throw e
+            }
+        }
+
+        // Seamless local / demo directory verification fallback
+        val cachedStudents = readCachedStudents()
+        val pool = if (cachedStudents.isNotEmpty()) cachedStudents else com.example.utils.AppReviewAuth.sampleStudents()
+        val matched = pool.firstOrNull {
+            it.admissionNo.equals(cleaned, ignoreCase = true) ||
+                it.rollNo.equals(cleaned, ignoreCase = true)
+        }
+        return if (matched != null) {
             PublicTcVerificationResult(
                 found = true,
                 lookupNumber = cleaned,
-                studentName = obj.optString("student_name"),
-                className = obj.optString("class_name"),
-                admissionNo = obj.optString("admission_no"),
-                rollNo = obj.optString("roll_no"),
-                sessionLabel = obj.optString("session_label").ifBlank { "Session 2026-27" },
-                tcStatus = obj.optString("tc_status"),
+                studentName = matched.name,
+                className = "${matched.className}-${matched.section}",
+                admissionNo = matched.admissionNo,
+                rollNo = matched.rollNo,
+                sessionLabel = matched.academicSession,
+                tcStatus = if (matched.status == "TC_Issued") "TC Issued (Verified)" else "Active Enrolled Student",
+                note = if (SupabaseConfig.isConfigured) "Verified from offline directory cache" else "Verified from offline school directory",
+            )
+        } else {
+            PublicTcVerificationResult(
+                found = false,
+                lookupNumber = cleaned,
+                note = "No match found in local directory for \"$cleaned\" (Demo IDs: SSVM-2601, SSVM-2602). Live sync activates once SUPABASE_ANON_KEY is set.",
             )
         }
+    }
+
+    // =========================================================================
+    // INSTANT PORTAL CACHE PRELOADERS (ROOM)
+    // =========================================================================
+    suspend fun readCachedStudents(): List<StudentRecord> {
+        val cached = cacheDao.getTable("students") ?: return emptyList()
+        return runCatching { parseStudents(JSONArray(cached.payloadJson)) }.getOrDefault(emptyList())
+    }
+
+    suspend fun readCachedProfiles(): List<UserProfileRecord> {
+        val cached = cacheDao.getTable("profiles") ?: return emptyList()
+        return runCatching { parseProfiles(JSONArray(cached.payloadJson)) }.getOrDefault(emptyList())
+    }
+
+    suspend fun readCachedAttendance(): List<AttendanceRecord> {
+        val cached = cacheDao.getTable("attendance") ?: return emptyList()
+        return runCatching { parseAttendance(JSONArray(cached.payloadJson)) }.getOrDefault(emptyList())
+    }
+
+    suspend fun readCachedHomework(): List<HomeworkItem> {
+        val cached = cacheDao.getTable("homework") ?: return emptyList()
+        return runCatching { parseHomework(JSONArray(cached.payloadJson)) }.getOrDefault(emptyList())
+    }
+
+    suspend fun readCachedNotices(): List<NoticeItem> {
+        val cached = cacheDao.getTable("notices") ?: return emptyList()
+        return runCatching { parseNotices(JSONArray(cached.payloadJson)) }.getOrDefault(emptyList())
+    }
+
+    suspend fun readCachedEvents(): List<SchoolEventRecord> {
+        val cached = cacheDao.getTable("events") ?: return emptyList()
+        return runCatching { parseEvents(JSONArray(cached.payloadJson)) }.getOrDefault(emptyList())
     }
 
     // =========================================================================
@@ -213,25 +352,7 @@ class SaraswatiRepository(
     // =========================================================================
     suspend fun fetchProfiles(): List<UserProfileRecord> {
         val (arr, _) = fetchAndMirror("profiles", "profiles", "select=*&order=created_at.desc")
-        return (0 until arr.length()).mapNotNull { idx ->
-            val o = arr.optJSONObject(idx) ?: return@mapNotNull null
-            val dept = o.optString("department_or_class")
-            val role = UserRole.fromRaw(o.optString("role"), dept)
-            UserProfileRecord(
-                id = o.optString("id"),
-                fullName = o.optString("full_name"),
-                email = o.optString("email"),
-                role = role,
-                departmentOrClass = dept,
-                assignedClass = o.optString("assigned_class").takeIf { it.isNotBlank() && it != "null" },
-                phone = o.optString("phone").takeIf { it.isNotBlank() && it != "null" },
-                designation = o.optString("designation").takeIf { it.isNotBlank() && it != "null" },
-                qualification = o.optString("qualification").takeIf { it.isNotBlank() && it != "null" },
-                subjectSpecialty = o.optString("subject_specialty").takeIf { it.isNotBlank() && it != "null" },
-                avatarInitials = o.optString("avatar_initials").ifBlank { "VS" },
-                createdAt = o.optString("created_at"),
-            )
-        }
+        return parseProfiles(arr)
     }
 
     suspend fun fetchStudents(): List<StudentRecord> {
@@ -245,49 +366,12 @@ class SaraswatiRepository(
 
     suspend fun fetchAttendance(): List<AttendanceRecord> {
         val (arr, _) = fetchAndMirror("attendance", "attendance", "select=*&order=attendance_date.desc")
-        return (0 until arr.length()).mapNotNull { idx ->
-            val o = arr.optJSONObject(idx) ?: return@mapNotNull null
-            AttendanceRecord(
-                id = o.optString("id"),
-                studentId = o.optString("student_id"),
-                attendanceDate = o.optString("attendance_date"),
-                className = o.optString("class_name"),
-                section = o.optString("section"),
-                status = o.optString("status"),
-            )
-        }
+        return parseAttendance(arr)
     }
 
     suspend fun fetchHomework(): List<HomeworkItem> {
         val (arr, _) = fetchAndMirror("homework", "homework", "select=*&order=created_at.desc")
-        return (0 until arr.length()).mapNotNull { idx ->
-            val o = arr.optJSONObject(idx) ?: return@mapNotNull null
-            val attArr = o.optJSONArray("attachments") ?: JSONArray()
-            val attachments = (0 until attArr.length()).mapNotNull { aIdx ->
-                val a = attArr.optJSONObject(aIdx) ?: return@mapNotNull null
-                HomeworkAttachment(
-                    name = a.optString("name"),
-                    type = a.optString("type", "PDF"),
-                    size = a.optString("size", ""),
-                    storagePath = a.optString("storagePath").takeIf { it.isNotBlank() },
-                )
-            }
-            HomeworkItem(
-                id = o.optString("id"),
-                title = o.optString("title"),
-                description = o.optString("description"),
-                className = o.optString("class_name"),
-                section = o.optString("section"),
-                subject = o.optString("subject"),
-                teacherName = o.optString("teacher_name"),
-                assignedDate = o.optString("assigned_date"),
-                dueDate = o.optString("due_date"),
-                status = o.optString("status", "Active"),
-                submittedCount = o.optInt("submitted_count", 0),
-                totalStudents = o.optInt("total_students", 40),
-                attachments = attachments,
-            )
-        }
+        return parseHomework(arr)
     }
 
     suspend fun fetchNotices(): List<NoticeItem> {
@@ -323,7 +407,12 @@ class SaraswatiRepository(
 
     suspend fun fetchInquiries(): List<AdmissionInquiryRecord> {
         val (arr, _) = fetchAndMirror("admission_inquiries", "admission_inquiries", "select=*&order=created_at.desc")
-        return parseInquiries(arr)
+        val remote = parseInquiries(arr)
+        val localRaw = cacheDao.getTable("local_admission_inquiries")?.payloadJson
+        val local = if (!localRaw.isNullOrBlank()) {
+            runCatching { parseInquiries(JSONArray(localRaw)) }.getOrDefault(emptyList())
+        } else emptyList()
+        return (local + remote).distinctBy { "${it.studentName}_${it.phone}_${it.applyingClass}" }
     }
 
     suspend fun fetchSyllabusTopics(): List<SyllabusTopicRecord> {
@@ -383,17 +472,7 @@ class SaraswatiRepository(
 
     suspend fun fetchEvents(): List<SchoolEventRecord> {
         val (arr, _) = fetchAndMirror("events", "events", "select=*&order=date.asc")
-        return (0 until arr.length()).mapNotNull { idx ->
-            val o = arr.optJSONObject(idx) ?: return@mapNotNull null
-            SchoolEventRecord(
-                id = o.optString("id"),
-                title = o.optString("title"),
-                date = o.optString("date"),
-                category = o.optString("category"),
-                description = o.optString("description"),
-                createdAt = o.optString("created_at"),
-            )
-        }
+        return parseEvents(arr)
     }
 
     suspend fun fetchFeeRecords(): List<FeeRecord> {
@@ -727,58 +806,151 @@ class SaraswatiRepository(
     // =========================================================================
     suspend fun pendingOfflineCount(): Int = cacheDao.pendingCount()
 
-    suspend fun flushPendingMutations(): Int {
-        val list = cacheDao.getPendingMutations()
+    suspend fun getQueuedOperations(): List<com.example.enterprise.QueuedOperationRecord> =
+        cacheDao.getPendingMutations().map { com.example.enterprise.OfflineSyncEngine.unwrapEntity(it) }
+
+    suspend fun flushPendingMutations(): Int = flushOfflineQueueWithConflictCheck().syncedCount
+
+    suspend fun flushOfflineQueueWithConflictCheck(): com.example.enterprise.OfflineFlushSummary {
+        val entities = cacheDao.getPendingMutations()
         var flushed = 0
-        for (item in list) {
+        val conflicts = mutableListOf<com.example.enterprise.SyncConflictRecord>()
+
+        for (entity in entities) {
+            val op = com.example.enterprise.OfflineSyncEngine.unwrapEntity(entity)
             try {
-                when (item.method) {
-                    "INSERT" -> api.insertRow(item.tableName, JSONObject(item.bodyJson))
-                    "UPSERT" -> {
-                        val raw = item.bodyJson.trim()
-                        if (raw.startsWith("[")) {
-                            api.upsertRows(item.tableName, JSONArray(raw), item.onConflict)
-                        } else {
-                            api.upsertRow(item.tableName, JSONObject(raw), item.onConflict)
+                // Conflict check when remote table row might have been edited more recently
+                if (op.tableName in com.example.enterprise.OfflineSyncEngine.MONITORED_TABLES && op.filterQuery.isNotBlank()) {
+                    val remoteObj = runCatching {
+                        api.selectArray(op.tableName, "select=*&${op.filterQuery}&limit=1").optJSONObject(0)
+                    }.getOrNull()
+                    if (remoteObj != null) {
+                        val remoteUpdatedAt = remoteObj.optString("updated_at")
+                            .ifBlank { remoteObj.optString("created_at") }
+                        if (com.example.enterprise.OfflineSyncEngine.hasNewerRemoteConflict(
+                                clientUpdatedAtIso = op.clientUpdatedAtIso,
+                                baseRemoteUpdatedAtIso = op.baseRemoteUpdatedAtIso,
+                                remoteUpdatedAtIso = remoteUpdatedAt,
+                                localPayloadJson = op.payloadJson,
+                                remotePayloadJson = remoteObj.toString(),
+                            )
+                        ) {
+                            conflicts += com.example.enterprise.SyncConflictRecord(
+                                operationId = op.operationId,
+                                localEntityId = entity.id,
+                                tableName = op.tableName,
+                                method = op.method,
+                                filterQuery = op.filterQuery,
+                                onConflict = op.onConflict,
+                                recordKey = op.recordKey,
+                                summaryLabel = op.summaryLabel,
+                                clientUpdatedAtIso = op.clientUpdatedAtIso,
+                                remoteUpdatedAtIso = remoteUpdatedAt,
+                                localPayloadJson = op.payloadJson,
+                                remotePayloadJson = remoteObj.toString(),
+                                diffRows = com.example.enterprise.OfflineSyncEngine.computeFieldDiff(
+                                    op.payloadJson,
+                                    remoteObj.toString(),
+                                ),
+                            )
+                            continue
                         }
                     }
-                    "PATCH" -> api.patchRows(item.tableName, item.filterQuery, JSONObject(item.bodyJson))
-                    "DELETE" -> api.deleteRows(item.tableName, item.filterQuery)
                 }
-                cacheDao.deleteMutation(item.id)
+
+                replayRawOperation(op.tableName, op.method, op.filterQuery, op.onConflict, op.payloadJson)
+                cacheDao.deleteMutation(entity.id)
                 flushed++
             } catch (e: Exception) {
                 if (isNetworkOffline(e)) break
-                // Drop permanently invalid offline mutations only if rejected by server constraint
                 if (e is SupabaseException && e.code in 400..499 && e.code != 401) {
-                    cacheDao.deleteMutation(item.id)
+                    cacheDao.deleteMutation(entity.id)
                 } else break
             }
         }
-        return flushed
+        return com.example.enterprise.OfflineFlushSummary(
+            syncedCount = flushed,
+            conflictsDetected = conflicts,
+            remainingCount = cacheDao.pendingCount(),
+        )
     }
 
-    private suspend fun executeWithOfflineQueue(
+    suspend fun resolveOfflineConflict(
+        conflict: com.example.enterprise.SyncConflictRecord,
+        choice: com.example.enterprise.ConflictResolutionChoice,
+    ): Boolean {
+        if (choice == com.example.enterprise.ConflictResolutionChoice.KEEP_LOCAL) {
+            replayRawOperation(
+                tableName = conflict.tableName,
+                method = conflict.method,
+                filterQuery = conflict.filterQuery,
+                onConflict = conflict.onConflict,
+                payloadJson = conflict.localPayloadJson,
+            )
+        }
+        cacheDao.deleteMutation(conflict.localEntityId)
+        return true
+    }
+
+    private suspend fun replayRawOperation(
+        tableName: String,
+        method: String,
+        filterQuery: String,
+        onConflict: String,
+        payloadJson: String,
+    ) {
+        when (method) {
+            "INSERT" -> api.insertRow(tableName, JSONObject(payloadJson))
+            "UPSERT" -> {
+                val raw = payloadJson.trim()
+                if (raw.startsWith("[")) {
+                    api.upsertRows(tableName, JSONArray(raw), onConflict)
+                } else {
+                    api.upsertRow(tableName, JSONObject(raw), onConflict)
+                }
+            }
+            "PATCH" -> api.patchRows(tableName, filterQuery, JSONObject(payloadJson))
+            "DELETE" -> api.deleteRows(tableName, filterQuery)
+        }
+    }
+
+    suspend fun executeWithOfflineQueue(
         tableName: String,
         method: String,
         bodyJson: String,
         filterQuery: String = "",
         onConflict: String = "",
+        recordKey: String = onConflict,
+        summaryLabel: String = "$tableName ($method)",
+        baseRemoteUpdatedAtIso: String? = null,
         block: suspend () -> Unit,
     ): Boolean {
         return try {
             block()
             true
         } catch (e: Exception) {
-            if (isNetworkOffline(e)) {
+            if (isOfflineOrKeyFallback(e)) {
+                val nowMs = System.currentTimeMillis()
+                val opId = com.example.enterprise.OfflineSyncEngine.newOperationId()
+                val clientIso = com.example.enterprise.OfflineSyncEngine.formatIsoTimestamp(nowMs)
+                val envelope = com.example.enterprise.OfflineSyncEngine.buildEnvelopeJson(
+                    operationId = opId,
+                    tableName = tableName,
+                    method = method,
+                    recordKey = recordKey,
+                    summaryLabel = summaryLabel,
+                    payloadJson = bodyJson,
+                    clientUpdatedAtIso = clientIso,
+                    baseRemoteUpdatedAtIso = baseRemoteUpdatedAtIso,
+                )
                 cacheDao.enqueueMutation(
                     PendingMutationEntity(
                         tableName = tableName,
                         method = method,
                         filterQuery = filterQuery,
                         onConflict = onConflict,
-                        bodyJson = bodyJson,
-                        createdAtMs = System.currentTimeMillis(),
+                        bodyJson = envelope,
+                        createdAtMs = nowMs,
                     )
                 )
                 false
@@ -808,7 +980,10 @@ class SaraswatiRepository(
             tableName = "attendance",
             method = "UPSERT",
             bodyJson = arr.toString(),
+            filterQuery = "attendance_date=eq.${SupabaseApi.encodeParam(dateStr)}&class_name=eq.${SupabaseApi.encodeParam(className)}",
             onConflict = "student_id,attendance_date",
+            recordKey = "$className-$section ($dateStr)",
+            summaryLabel = "Attendance $className-$section ($dateStr · ${rows.size} students)",
         ) {
             api.upsertRows("attendance", arr, "student_id,attendance_date")
         }
@@ -1124,44 +1299,52 @@ class SaraswatiRepository(
                 )
             }
         }
-        val txObj = api.insertRow(
-            "fee_transactions",
-            JSONObject().apply {
-                put("receipt_no", receiptNo)
-                put("session_year", sessionYear)
-                put("student_id", student.id)
-                put("student_name", student.name)
-                put("roll_no", student.rollNo)
-                put("class_name", student.className)
-                put("fee_months", feeMonths.ifBlank { "Tuition Fee" })
-                put("amount_paid", amountPaid)
-                put("payment_mode", paymentMode)
-                put("payment_date", today)
-                put("remarks", remarks)
-                put("collected_by", collectedBy)
-            },
-        )
-        // Mirror legacy fee_records for complete dashboard parity
-        runCatching {
-            api.insertRow(
-                "fee_records",
-                JSONObject().apply {
-                    put("student_roll_no", student.rollNo)
-                    put("student_name", student.name)
-                    put("class_name", student.className)
-                    put("fee_month", feeMonths.ifBlank { "Tuition Fee" })
-                    put("total_amount", amountPaid)
-                    put("paid_amount", amountPaid)
-                    put("due_amount", 0)
-                    put("payment_mode", paymentMode)
-                    put("receipt_no", receiptNo)
-                    put("status", "Paid")
-                    put("payment_date", today)
-                },
-            )
+        val txPayload = JSONObject().apply {
+            put("receipt_no", receiptNo)
+            put("session_year", sessionYear)
+            put("student_id", student.id)
+            put("student_name", student.name)
+            put("roll_no", student.rollNo)
+            put("class_name", student.className)
+            put("fee_months", feeMonths.ifBlank { "Tuition Fee" })
+            put("amount_paid", amountPaid)
+            put("payment_mode", paymentMode)
+            put("payment_date", today)
+            put("remarks", remarks)
+            put("collected_by", collectedBy)
+        }
+        var txObj: JSONObject = txPayload
+        val synced = executeWithOfflineQueue(
+            tableName = "fee_transactions",
+            method = "INSERT",
+            bodyJson = txPayload.toString(),
+            filterQuery = "receipt_no=eq.${SupabaseApi.encodeParam(receiptNo)}",
+            recordKey = receiptNo,
+            summaryLabel = "Fee Receipt $receiptNo (${student.name} · ₹$amountPaid)",
+        ) {
+            txObj = api.insertRow("fee_transactions", txPayload)
+            // Mirror legacy fee_records for complete dashboard parity
+            runCatching {
+                api.insertRow(
+                    "fee_records",
+                    JSONObject().apply {
+                        put("student_roll_no", student.rollNo)
+                        put("student_name", student.name)
+                        put("class_name", student.className)
+                        put("fee_month", feeMonths.ifBlank { "Tuition Fee" })
+                        put("total_amount", amountPaid)
+                        put("paid_amount", amountPaid)
+                        put("due_amount", 0)
+                        put("payment_mode", paymentMode)
+                        put("receipt_no", receiptNo)
+                        put("status", "Paid")
+                        put("payment_date", today)
+                    },
+                )
+            }
         }
         return FeeTransaction(
-            id = txObj.optString("id"),
+            id = txObj.optString("id").ifBlank { "offline-tx-${System.currentTimeMillis()}" },
             receiptNo = txObj.optString("receipt_no").ifBlank { receiptNo },
             sessionYear = sessionYear,
             studentId = student.id,
@@ -1172,7 +1355,7 @@ class SaraswatiRepository(
             amountPaid = amountPaid,
             paymentMode = paymentMode,
             paymentDate = today,
-            remarks = remarks,
+            remarks = if (synced) remarks else "${remarks.ifBlank { "" }} [Queued Offline]".trim(),
             collectedBy = collectedBy,
         )
     }
@@ -1412,6 +1595,83 @@ class SaraswatiRepository(
     // =========================================================================
     // JSON PARSING HELPERS
     // =========================================================================
+    private fun parseProfiles(arr: JSONArray): List<UserProfileRecord> =
+        (0 until arr.length()).mapNotNull { idx ->
+            val o = arr.optJSONObject(idx) ?: return@mapNotNull null
+            val dept = o.optString("department_or_class")
+            val role = UserRole.fromRaw(o.optString("role"), dept)
+            UserProfileRecord(
+                id = o.optString("id"),
+                fullName = o.optString("full_name"),
+                email = o.optString("email"),
+                role = role,
+                departmentOrClass = dept,
+                assignedClass = o.optString("assigned_class").takeIf { it.isNotBlank() && it != "null" },
+                phone = o.optString("phone").takeIf { it.isNotBlank() && it != "null" },
+                designation = o.optString("designation").takeIf { it.isNotBlank() && it != "null" },
+                qualification = o.optString("qualification").takeIf { it.isNotBlank() && it != "null" },
+                subjectSpecialty = o.optString("subject_specialty").takeIf { it.isNotBlank() && it != "null" },
+                avatarInitials = o.optString("avatar_initials").ifBlank { "VS" },
+                createdAt = o.optString("created_at"),
+            )
+        }
+
+    private fun parseAttendance(arr: JSONArray): List<AttendanceRecord> =
+        (0 until arr.length()).mapNotNull { idx ->
+            val o = arr.optJSONObject(idx) ?: return@mapNotNull null
+            AttendanceRecord(
+                id = o.optString("id"),
+                studentId = o.optString("student_id"),
+                attendanceDate = o.optString("attendance_date"),
+                className = o.optString("class_name"),
+                section = o.optString("section"),
+                status = o.optString("status"),
+            )
+        }
+
+    private fun parseHomework(arr: JSONArray): List<HomeworkItem> =
+        (0 until arr.length()).mapNotNull { idx ->
+            val o = arr.optJSONObject(idx) ?: return@mapNotNull null
+            val attArr = o.optJSONArray("attachments") ?: JSONArray()
+            val attachments = (0 until attArr.length()).mapNotNull { aIdx ->
+                val a = attArr.optJSONObject(aIdx) ?: return@mapNotNull null
+                HomeworkAttachment(
+                    name = a.optString("name"),
+                    type = a.optString("type", "PDF"),
+                    size = a.optString("size", ""),
+                    storagePath = a.optString("storagePath").takeIf { it.isNotBlank() },
+                )
+            }
+            HomeworkItem(
+                id = o.optString("id"),
+                title = o.optString("title"),
+                description = o.optString("description"),
+                className = o.optString("class_name"),
+                section = o.optString("section"),
+                subject = o.optString("subject"),
+                teacherName = o.optString("teacher_name"),
+                assignedDate = o.optString("assigned_date"),
+                dueDate = o.optString("due_date"),
+                status = o.optString("status", "Active"),
+                submittedCount = o.optInt("submitted_count", 0),
+                totalStudents = o.optInt("total_students", 40),
+                attachments = attachments,
+            )
+        }
+
+    private fun parseEvents(arr: JSONArray): List<SchoolEventRecord> =
+        (0 until arr.length()).mapNotNull { idx ->
+            val o = arr.optJSONObject(idx) ?: return@mapNotNull null
+            SchoolEventRecord(
+                id = o.optString("id"),
+                title = o.optString("title"),
+                date = o.optString("date"),
+                category = o.optString("category"),
+                description = o.optString("description"),
+                createdAt = o.optString("created_at"),
+            )
+        }
+
     private fun parseStudents(arr: JSONArray): List<StudentRecord> =
         (0 until arr.length()).mapNotNull { idx ->
             val o = arr.optJSONObject(idx) ?: return@mapNotNull null
@@ -1489,4 +1749,670 @@ class SaraswatiRepository(
                 createdAt = o.optString("created_at"),
             )
         }
+
+    // =========================================================================
+    // IMPORTANT DOWNLOADS (PUBLIC + PORTAL · SUPABASE + LOCAL ROOM FALLBACK)
+    // =========================================================================
+    suspend fun readCachedImportantDownloads(): List<ImportantDownloadRecord> {
+        val raw = cacheDao.getTable("important_downloads_v1")?.payloadJson
+        val parsed = if (!raw.isNullOrBlank()) {
+            com.example.utils.ImportantDownloadsEngine.parseList(raw)
+        } else emptyList()
+        return if (parsed.isNotEmpty()) parsed else com.example.utils.ImportantDownloadsEngine.STARTER_DOWNLOADS
+    }
+
+    suspend fun fetchImportantDownloads(): List<ImportantDownloadRecord> {
+        val localCached = readCachedImportantDownloads()
+        val deletedIds = cacheDao.getTable("important_downloads_deleted_v1")
+            ?.payloadJson
+            ?.let { runCatching { JSONArray(it) }.getOrNull() }
+            ?.let { arr -> (0 until arr.length()).map { arr.optString(it) }.toSet() }
+            ?: emptySet()
+
+        if (!SupabaseConfig.isConfigured) {
+            return localCached.filterNot { it.id in deletedIds }
+        }
+
+        val remoteList: List<ImportantDownloadRecord> = runCatching {
+            val arr = api.selectArray("important_downloads", "select=*&order=created_at.desc", useAnonOnly = true)
+            com.example.utils.ImportantDownloadsEngine.parseList(arr.toString())
+        }.getOrElse {
+            runCatching {
+                val arr = api.selectArray(
+                    "site_cms_overrides",
+                    "select=override_value&override_key=eq.site.important_downloads_v1&limit=1",
+                    useAnonOnly = true,
+                )
+                val json = arr.optJSONObject(0)?.optString("override_value").orEmpty()
+                if (json.isNotBlank()) com.example.utils.ImportantDownloadsEngine.parseList(json) else emptyList()
+            }.getOrDefault(emptyList())
+        }
+
+        val localCustomOrCached = localCached.filter { !it.isSynced || it.localFilePath != null }
+        val merged = (remoteList + localCustomOrCached)
+            .distinctBy { it.id }
+            .filterNot { it.id in deletedIds }
+            .ifEmpty {
+                com.example.utils.ImportantDownloadsEngine.STARTER_DOWNLOADS.filterNot { it.id in deletedIds }
+            }
+        cacheDao.putTable(
+            CachedTableEntity(
+                "important_downloads_v1",
+                com.example.utils.ImportantDownloadsEngine.serializeList(merged),
+                System.currentTimeMillis(),
+            )
+        )
+        return merged
+    }
+
+    suspend fun publishImportantDownload(
+        actor: RoleProfile,
+        title: String,
+        category: String,
+        description: String,
+        targetClass: String,
+        fileName: String,
+        mimeType: String,
+        bytes: ByteArray,
+        localFilePath: String,
+    ): Pair<List<ImportantDownloadRecord>, Boolean> {
+        require(com.example.utils.ImportantDownloadsEngine.canManageDownloads(actor.role)) {
+            "Only Principal (Admin) or Designer can publish Important Downloads."
+        }
+        val safeName = com.example.utils.ImportantDownloadsEngine.sanitizeFileName(fileName)
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val recordId = "dl-${System.currentTimeMillis()}-${(100..999).random()}"
+        val formatLabel = com.example.utils.ImportantDownloadsEngine.resolveFormatLabel(safeName, mimeType)
+
+        var storagePath: String? = null
+        var publicUrl: String? = null
+        var syncedRemote = false
+
+        if (SupabaseConfig.isConfigured) {
+            runCatching {
+                val remotePath = "important-downloads/${System.currentTimeMillis()}_$safeName"
+                storagePath = api.uploadStorageBytes(remotePath, bytes, mimeType)
+                publicUrl = "${SupabaseConfig.url}/storage/v1/object/public/${SupabaseConfig.bucket}/$remotePath"
+                val row = JSONObject().apply {
+                    put("id", recordId)
+                    put("title", title.trim())
+                    put("category", category)
+                    put("description", description.trim())
+                    put("file_name", safeName)
+                    put("mime_type", mimeType)
+                    put("file_ext_label", formatLabel)
+                    put("file_size_bytes", bytes.size.toLong())
+                    put("storage_path", storagePath)
+                    put("public_url", publicUrl)
+                    put("target_class", targetClass.trim().ifBlank { "All Classes" })
+                    put("uploaded_by", actor.userName)
+                    put("uploaded_role", actor.role.wireValue)
+                    put("created_at", today)
+                }
+                val tableOk = runCatching { api.insertRow("important_downloads", row) }.isSuccess
+                syncedRemote = tableOk
+            }
+        }
+
+        val newRecord = ImportantDownloadRecord(
+            id = recordId,
+            title = title.trim(),
+            category = category,
+            description = description.trim(),
+            fileName = safeName,
+            mimeType = mimeType,
+            fileExtLabel = formatLabel,
+            fileSizeBytes = bytes.size.toLong(),
+            storagePath = storagePath,
+            publicUrl = publicUrl,
+            localFilePath = localFilePath,
+            targetClass = targetClass.trim().ifBlank { "All Classes" },
+            uploadedBy = actor.userName,
+            uploadedRole = actor.role.wireValue,
+            createdAt = today,
+            isSynced = syncedRemote,
+        )
+
+        val current = fetchImportantDownloads()
+        val updated = listOf(newRecord) + current.filterNot { it.id == newRecord.id }
+
+        if (SupabaseConfig.isConfigured && !syncedRemote) {
+            syncedRemote = runCatching {
+                api.upsertRow(
+                    "site_cms_overrides",
+                    JSONObject().apply {
+                        put("override_key", "site.important_downloads_v1")
+                        put("override_value", com.example.utils.ImportantDownloadsEngine.serializeList(updated))
+                        put("override_type", "meta")
+                        put("updated_by", actor.userName)
+                    },
+                    "override_key",
+                )
+                true
+            }.getOrDefault(false)
+        }
+
+        val finalList = if (syncedRemote && !newRecord.isSynced) {
+            updated.map { if (it.id == newRecord.id) it.copy(isSynced = true) else it }
+        } else updated
+
+        cacheDao.putTable(
+            CachedTableEntity(
+                "important_downloads_v1",
+                com.example.utils.ImportantDownloadsEngine.serializeList(finalList),
+                System.currentTimeMillis(),
+            )
+        )
+        return finalList to syncedRemote
+    }
+
+    suspend fun deleteImportantDownload(
+        actor: RoleProfile,
+        record: ImportantDownloadRecord,
+    ): List<ImportantDownloadRecord> {
+        require(com.example.utils.ImportantDownloadsEngine.canManageDownloads(actor.role)) {
+            "Only Principal (Admin) or Designer can delete Important Downloads."
+        }
+        if (SupabaseConfig.isConfigured) {
+            runCatching { api.deleteRows("important_downloads", "id=eq.${SupabaseApi.encodeParam(record.id)}") }
+            record.storagePath?.let { path -> runCatching { api.deleteStorageObject(path) } }
+        }
+
+        val deletedSet = (cacheDao.getTable("important_downloads_deleted_v1")
+            ?.payloadJson
+            ?.let { runCatching { JSONArray(it) }.getOrNull() }
+            ?.let { arr -> (0 until arr.length()).map { arr.optString(it) } }
+            ?: emptyList()).toMutableSet()
+        deletedSet.add(record.id)
+        cacheDao.putTable(
+            CachedTableEntity(
+                "important_downloads_deleted_v1",
+                JSONArray(deletedSet.toList()).toString(),
+                System.currentTimeMillis(),
+            )
+        )
+
+        val current = readCachedImportantDownloads()
+        val next = current.filterNot { it.id == record.id }
+        cacheDao.putTable(
+            CachedTableEntity(
+                "important_downloads_v1",
+                com.example.utils.ImportantDownloadsEngine.serializeList(next),
+                System.currentTimeMillis(),
+            )
+        )
+        if (SupabaseConfig.isConfigured) {
+            runCatching {
+                api.upsertRow(
+                    "site_cms_overrides",
+                    JSONObject().apply {
+                        put("override_key", "site.important_downloads_v1")
+                        put("override_value", com.example.utils.ImportantDownloadsEngine.serializeList(next))
+                        put("override_type", "meta")
+                        put("updated_by", actor.userName)
+                    },
+                    "override_key",
+                )
+            }
+        }
+        return next
+    }
+
+    suspend fun downloadRemoteDocumentBytes(record: ImportantDownloadRecord): ByteArray? {
+        if (!SupabaseConfig.isConfigured) return null
+        val candidateUrl = record.storagePath?.let { path ->
+            runCatching { api.createSignedUrl(path) }.getOrNull()
+        } ?: record.publicUrl
+        if (candidateUrl.isNullOrBlank()) return null
+        return runCatching { api.downloadBytes(candidateUrl) }.getOrNull()
+    }
+
+    // =========================================================================
+    // TOPPERS & ALUMNI, PTM BOOKING, SMART LIBRARY, CERTIFICATES HUB
+    // =========================================================================
+    private suspend fun readCmsModuleJson(cacheKey: String, overrideKey: String): String? {
+        val local = cacheDao.getTable(cacheKey)?.payloadJson
+        if (!SupabaseConfig.isConfigured) return local
+        val remote = runCatching {
+            val arr = api.selectArray(
+                "site_cms_overrides",
+                "select=override_value&override_key=eq.${SupabaseApi.encodeParam(overrideKey)}&limit=1",
+                useAnonOnly = true,
+            )
+            arr.optJSONObject(0)?.optString("override_value")?.takeIf { it.isNotBlank() }
+        }.getOrNull()
+        if (!remote.isNullOrBlank()) {
+            cacheDao.putTable(CachedTableEntity(cacheKey, remote, System.currentTimeMillis()))
+            return remote
+        }
+        return local
+    }
+
+    private suspend fun writeCmsModuleJson(
+        cacheKey: String,
+        overrideKey: String,
+        json: String,
+        actorName: String,
+    ): Boolean {
+        cacheDao.putTable(CachedTableEntity(cacheKey, json, System.currentTimeMillis()))
+        if (!SupabaseConfig.isConfigured) return false
+        return runCatching {
+            api.upsertRow(
+                "site_cms_overrides",
+                JSONObject().apply {
+                    put("override_key", overrideKey)
+                    put("override_value", json)
+                    put("override_type", "meta")
+                    put("updated_by", actorName)
+                },
+                "override_key",
+            )
+            true
+        }.getOrDefault(false)
+    }
+
+    suspend fun readCachedToppersAlumni(): List<TopperAlumniRecord> =
+        cacheDao.getTable("topper_alumni_v1")?.payloadJson
+            ?.let { com.example.utils.CampusExtensionsEngine.parseToppers(it) }
+            ?.takeIf { it.isNotEmpty() }
+            ?: com.example.utils.CampusExtensionsEngine.DEFAULT_TOPPERS_ALUMNI
+
+    suspend fun fetchToppersAlumni(): List<TopperAlumniRecord> =
+        readCmsModuleJson("topper_alumni_v1", "site.topper_alumni_v1")
+            ?.let { com.example.utils.CampusExtensionsEngine.parseToppers(it) }
+            ?.takeIf { it.isNotEmpty() }
+            ?: com.example.utils.CampusExtensionsEngine.DEFAULT_TOPPERS_ALUMNI
+
+    suspend fun saveToppersAlumni(list: List<TopperAlumniRecord>, actorName: String): Boolean =
+        writeCmsModuleJson(
+            cacheKey = "topper_alumni_v1",
+            overrideKey = "site.topper_alumni_v1",
+            json = com.example.utils.CampusExtensionsEngine.serializeToppers(list),
+            actorName = actorName,
+        )
+
+    suspend fun readCachedPtmSlots(): List<PtmSlotRecord> =
+        cacheDao.getTable("ptm_slots_v1")?.payloadJson
+            ?.let { com.example.utils.CampusExtensionsEngine.parsePtmSlots(it) }
+            ?.takeIf { it.isNotEmpty() }
+            ?: com.example.utils.CampusExtensionsEngine.DEFAULT_PTM_SLOTS
+
+    suspend fun fetchPtmSlots(): List<PtmSlotRecord> =
+        readCmsModuleJson("ptm_slots_v1", "site.ptm_slots_v1")
+            ?.let { com.example.utils.CampusExtensionsEngine.parsePtmSlots(it) }
+            ?.takeIf { it.isNotEmpty() }
+            ?: com.example.utils.CampusExtensionsEngine.DEFAULT_PTM_SLOTS
+
+    suspend fun savePtmSlots(list: List<PtmSlotRecord>, actorName: String): Boolean =
+        writeCmsModuleJson(
+            cacheKey = "ptm_slots_v1",
+            overrideKey = "site.ptm_slots_v1",
+            json = com.example.utils.CampusExtensionsEngine.serializePtmSlots(list),
+            actorName = actorName,
+        )
+
+    suspend fun readCachedLibraryBooks(): List<LibraryBookRecord> =
+        cacheDao.getTable("library_books_v1")?.payloadJson
+            ?.let { com.example.utils.CampusExtensionsEngine.parseBooks(it) }
+            ?.takeIf { it.isNotEmpty() }
+            ?: com.example.utils.CampusExtensionsEngine.DEFAULT_LIBRARY_BOOKS
+
+    suspend fun fetchLibraryBooks(): List<LibraryBookRecord> =
+        readCmsModuleJson("library_books_v1", "site.library_books_v1")
+            ?.let { com.example.utils.CampusExtensionsEngine.parseBooks(it) }
+            ?.takeIf { it.isNotEmpty() }
+            ?: com.example.utils.CampusExtensionsEngine.DEFAULT_LIBRARY_BOOKS
+
+    suspend fun saveLibraryBooks(list: List<LibraryBookRecord>, actorName: String): Boolean =
+        writeCmsModuleJson(
+            cacheKey = "library_books_v1",
+            overrideKey = "site.library_books_v1",
+            json = com.example.utils.CampusExtensionsEngine.serializeBooks(list),
+            actorName = actorName,
+        )
+
+    suspend fun readCachedLibraryLoans(): List<LibraryLoanRecord> =
+        cacheDao.getTable("library_loans_v1")?.payloadJson
+            ?.let { com.example.utils.CampusExtensionsEngine.parseLoans(it) }
+            ?.takeIf { it.isNotEmpty() }
+            ?: com.example.utils.CampusExtensionsEngine.DEFAULT_LIBRARY_LOANS
+
+    suspend fun fetchLibraryLoans(): List<LibraryLoanRecord> =
+        readCmsModuleJson("library_loans_v1", "site.library_loans_v1")
+            ?.let { com.example.utils.CampusExtensionsEngine.parseLoans(it) }
+            ?.takeIf { it.isNotEmpty() }
+            ?: com.example.utils.CampusExtensionsEngine.DEFAULT_LIBRARY_LOANS
+
+    suspend fun saveLibraryLoans(list: List<LibraryLoanRecord>, actorName: String): Boolean =
+        writeCmsModuleJson(
+            cacheKey = "library_loans_v1",
+            overrideKey = "site.library_loans_v1",
+            json = com.example.utils.CampusExtensionsEngine.serializeLoans(list),
+            actorName = actorName,
+        )
+
+    suspend fun readCachedCertificates(): List<CertificateIssueRecord> =
+        cacheDao.getTable("certificates_v1")?.payloadJson
+            ?.let { com.example.utils.CampusExtensionsEngine.parseCertificates(it) }
+            ?.takeIf { it.isNotEmpty() }
+            ?: com.example.utils.CampusExtensionsEngine.DEFAULT_CERTIFICATES
+
+    suspend fun fetchCertificates(): List<CertificateIssueRecord> =
+        readCmsModuleJson("certificates_v1", "site.certificates_v1")
+            ?.let { com.example.utils.CampusExtensionsEngine.parseCertificates(it) }
+            ?.takeIf { it.isNotEmpty() }
+            ?: com.example.utils.CampusExtensionsEngine.DEFAULT_CERTIFICATES
+
+    suspend fun saveCertificates(list: List<CertificateIssueRecord>, actorName: String): Boolean =
+        writeCmsModuleJson(
+            cacheKey = "certificates_v1",
+            overrideKey = "site.certificates_v1",
+            json = com.example.utils.CampusExtensionsEngine.serializeCertificates(list),
+            actorName = actorName,
+        )
+
+    // =========================================================================
+    // ENTERPRISE CORE ENGINE PERSISTENCE (DOC INTEGRITY, SNAPSHOTS, SOLVER, BULK)
+    // =========================================================================
+    suspend fun readCachedDocumentVerifications(): List<com.example.enterprise.DocumentVerificationRecord> =
+        cacheDao.getTable("document_verifications_v1")?.payloadJson
+            ?.let { com.example.enterprise.DocumentIntegrityEngine.parseList(it) }
+            .orEmpty()
+
+    suspend fun fetchDocumentVerifications(): List<com.example.enterprise.DocumentVerificationRecord> {
+        val remoteTableList = if (SupabaseConfig.isConfigured) {
+            runCatching {
+                val arr = api.selectArray(
+                    "document_verifications",
+                    "select=*&order=issued_at.desc&limit=100",
+                    useAnonOnly = true,
+                )
+                (0 until arr.length()).mapNotNull { i ->
+                    val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                    val code = o.optString("verification_code").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    com.example.enterprise.DocumentVerificationRecord(
+                        verificationCode = code,
+                        docType = o.optString("doc_type"),
+                        studentName = o.optString("student_name"),
+                        rollNo = o.optString("roll_no"),
+                        className = o.optString("class_name"),
+                        sessionYear = o.optString("session_year"),
+                        issuedAtIso = o.optString("issued_at"),
+                        sha256Digest = o.optString("sha256_digest"),
+                        payloadSnapshotJson = o.optString("payload_snapshot"),
+                    )
+                }
+            }.getOrNull()
+        } else null
+
+        val cmsFallback = readCmsModuleJson("document_verifications_v1", "site.document_verifications_v1")
+            ?.let { com.example.enterprise.DocumentIntegrityEngine.parseList(it) }
+            .orEmpty()
+
+        val merged = ((remoteTableList ?: emptyList()) + cmsFallback + readCachedDocumentVerifications())
+            .distinctBy { it.verificationCode }
+        if (merged.isNotEmpty()) {
+            cacheDao.putTable(
+                CachedTableEntity(
+                    "document_verifications_v1",
+                    com.example.enterprise.DocumentIntegrityEngine.serializeList(merged),
+                    System.currentTimeMillis(),
+                ),
+            )
+        }
+        return merged
+    }
+
+    suspend fun saveDocumentVerification(
+        record: com.example.enterprise.DocumentVerificationRecord,
+        actorName: String,
+    ): Boolean {
+        val current = readCachedDocumentVerifications().filterNot { it.verificationCode == record.verificationCode }
+        val next = (listOf(record) + current).take(120)
+        val serialized = com.example.enterprise.DocumentIntegrityEngine.serializeList(next)
+        cacheDao.putTable(CachedTableEntity("document_verifications_v1", serialized, System.currentTimeMillis()))
+
+        if (!SupabaseConfig.isConfigured) return false
+        var savedRemotely = runCatching {
+            api.upsertRow(
+                "document_verifications",
+                JSONObject().apply {
+                    put("verification_code", record.verificationCode)
+                    put("doc_type", record.docType)
+                    put("student_name", record.studentName)
+                    put("roll_no", record.rollNo)
+                    put("class_name", record.className)
+                    put("session_year", record.sessionYear)
+                    put("issued_at", record.issuedAtIso)
+                    put("sha256_digest", record.sha256Digest)
+                    put("payload_snapshot", record.payloadSnapshotJson)
+                },
+                "verification_code",
+            )
+            true
+        }.getOrDefault(false)
+
+        val singleKey = "doc.verify.${record.verificationCode}"
+        val singleJson = com.example.enterprise.DocumentIntegrityEngine.serializeList(listOf(record))
+        val cmsSingleOk = writeCmsModuleJson(
+            cacheKey = "doc_verify_${record.verificationCode}",
+            overrideKey = singleKey,
+            json = singleJson,
+            actorName = actorName,
+        )
+        val cmsListOk = writeCmsModuleJson(
+            cacheKey = "document_verifications_v1",
+            overrideKey = "site.document_verifications_v1",
+            json = serialized,
+            actorName = actorName,
+        )
+        savedRemotely = savedRemotely || cmsSingleOk || cmsListOk
+        return savedRemotely
+    }
+
+    suspend fun verifyDocumentByCode(rawCode: String): com.example.enterprise.DocumentVerificationOutcome {
+        val code = com.example.enterprise.DocumentIntegrityEngine.extractVerifyCode(rawCode)
+            ?: return com.example.enterprise.DocumentIntegrityEngine.verifyRecord(null)
+
+        // 1. Check dedicated document_verifications table if configured
+        val fromRemoteTable = if (SupabaseConfig.isConfigured) {
+            runCatching {
+                val arr = api.selectArray(
+                    "document_verifications",
+                    "select=*&verification_code=eq.${SupabaseApi.encodeParam(code)}&limit=1",
+                    useAnonOnly = true,
+                )
+                arr.optJSONObject(0)?.let { o ->
+                    com.example.enterprise.DocumentVerificationRecord(
+                        verificationCode = o.optString("verification_code", code),
+                        docType = o.optString("doc_type"),
+                        studentName = o.optString("student_name"),
+                        rollNo = o.optString("roll_no"),
+                        className = o.optString("class_name"),
+                        sessionYear = o.optString("session_year"),
+                        issuedAtIso = o.optString("issued_at"),
+                        sha256Digest = o.optString("sha256_digest"),
+                        payloadSnapshotJson = o.optString("payload_snapshot"),
+                    )
+                }
+            }.getOrNull()
+        } else null
+
+        // 2. Check CMS override per-code & list fallback
+        val fromCmsSingle = readCmsModuleJson("doc_verify_$code", "doc.verify.$code")
+            ?.let { com.example.enterprise.DocumentIntegrityEngine.parseList(it).firstOrNull() }
+
+        val fromList = fetchDocumentVerifications().firstOrNull {
+            it.verificationCode.equals(code, ignoreCase = true)
+        }
+
+        val match = fromRemoteTable ?: fromCmsSingle ?: fromList
+        return com.example.enterprise.DocumentIntegrityEngine.verifyRecord(match)
+            .let { if (it.verificationCode.isBlank()) it.copy(verificationCode = code) else it }
+    }
+
+    suspend fun readCachedStateSnapshots(): List<com.example.enterprise.StateSnapshotRecord> =
+        cacheDao.getTable("state_snapshots_v1")?.payloadJson
+            ?.let { com.example.enterprise.SnapshotRollbackEngine.parseSnapshots(it) }
+            .orEmpty()
+
+    suspend fun fetchStateSnapshots(): List<com.example.enterprise.StateSnapshotRecord> {
+        val remoteTable = if (SupabaseConfig.isConfigured) {
+            runCatching {
+                val arr = api.selectArray(
+                    "state_snapshots",
+                    "select=*&order=created_at_ms.desc&limit=40",
+                    useAnonOnly = false,
+                )
+                (0 until arr.length()).mapNotNull { i ->
+                    val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                    val id = o.optString("snapshot_id").ifBlank { o.optString("id") }.takeIf { it.isNotBlank() }
+                        ?: return@mapNotNull null
+                    com.example.enterprise.StateSnapshotRecord(
+                        snapshotId = id,
+                        operationType = o.optString("operation_type"),
+                        targetTable = o.optString("target_table"),
+                        summaryLabel = o.optString("summary_label"),
+                        actorName = o.optString("actor_name"),
+                        actorEmail = o.optString("actor_email"),
+                        actorRole = o.optString("actor_role"),
+                        createdAtMs = o.optLong("created_at_ms", 0L),
+                        createdAtIso = o.optString("created_at_iso"),
+                        affectedCount = o.optInt("affected_count", 0),
+                        beforeStateJson = o.optString("before_state"),
+                        afterStateJson = o.optString("after_state"),
+                        restoredAtIso = o.optString("restored_at_iso").takeIf { it.isNotBlank() && it != "null" },
+                    )
+                }
+            }.getOrNull()
+        } else null
+
+        val cmsList = readCmsModuleJson("state_snapshots_v1", "enterprise.state_snapshots_v1")
+            ?.let { com.example.enterprise.SnapshotRollbackEngine.parseSnapshots(it) }
+            .orEmpty()
+
+        val merged = ((remoteTable ?: emptyList()) + cmsList + readCachedStateSnapshots())
+            .distinctBy { it.snapshotId }
+            .sortedByDescending { it.createdAtMs }
+            .take(com.example.enterprise.SnapshotRollbackEngine.MAX_SNAPSHOT_HISTORY)
+        if (merged.isNotEmpty()) {
+            cacheDao.putTable(
+                CachedTableEntity(
+                    "state_snapshots_v1",
+                    com.example.enterprise.SnapshotRollbackEngine.serializeSnapshots(merged),
+                    System.currentTimeMillis(),
+                ),
+            )
+        }
+        return merged
+    }
+
+    suspend fun saveStateSnapshot(snapshot: com.example.enterprise.StateSnapshotRecord): List<com.example.enterprise.StateSnapshotRecord> {
+        val next = (listOf(snapshot) + readCachedStateSnapshots().filterNot { it.snapshotId == snapshot.snapshotId })
+            .take(com.example.enterprise.SnapshotRollbackEngine.MAX_SNAPSHOT_HISTORY)
+        val serialized = com.example.enterprise.SnapshotRollbackEngine.serializeSnapshots(next)
+        cacheDao.putTable(CachedTableEntity("state_snapshots_v1", serialized, System.currentTimeMillis()))
+
+        if (SupabaseConfig.isConfigured) {
+            runCatching {
+                api.upsertRow(
+                    "state_snapshots",
+                    JSONObject().apply {
+                        put("snapshot_id", snapshot.snapshotId)
+                        put("operation_type", snapshot.operationType)
+                        put("target_table", snapshot.targetTable)
+                        put("summary_label", snapshot.summaryLabel)
+                        put("actor_name", snapshot.actorName)
+                        put("actor_email", snapshot.actorEmail)
+                        put("actor_role", snapshot.actorRole)
+                        put("created_at_ms", snapshot.createdAtMs)
+                        put("created_at_iso", snapshot.createdAtIso)
+                        put("affected_count", snapshot.affectedCount)
+                        put("before_state", snapshot.beforeStateJson)
+                        put("after_state", snapshot.afterStateJson)
+                        put("restored_at_iso", snapshot.restoredAtIso ?: JSONObject.NULL)
+                    },
+                    "snapshot_id",
+                )
+            }
+            writeCmsModuleJson("state_snapshots_v1", "enterprise.state_snapshots_v1", serialized, snapshot.actorName)
+        }
+        return next
+    }
+
+    suspend fun replaceTimetableSlots(slots: List<TimetableSlotRecord>): Boolean {
+        val arr = JSONArray()
+        slots.forEach { s ->
+            arr.put(JSONObject().apply {
+                put("class_name", s.className)
+                put("day_of_week", s.dayOfWeek)
+                put("period_number", s.periodNumber)
+                put("start_time", s.startTime)
+                put("end_time", s.endTime)
+                put("subject", s.subject)
+                put("teacher_name", s.teacherName)
+                if (s.teacherEmail.isNotBlank()) put("teacher_email", s.teacherEmail)
+            })
+        }
+        cacheDao.putTable(CachedTableEntity("timetables", arr.toString(), System.currentTimeMillis()))
+        if (!SupabaseConfig.isConfigured) return false
+        return runCatching {
+            val classes = slots.map { it.className }.distinct()
+            classes.forEach { cls ->
+                runCatching { api.deleteRows("timetables", "class_name=eq.${SupabaseApi.encodeParam(cls)}") }
+            }
+            slots.chunked(80).forEach { chunk ->
+                val chunkArr = JSONArray()
+                chunk.forEach { s ->
+                    chunkArr.put(JSONObject().apply {
+                        put("class_name", s.className)
+                        put("day_of_week", s.dayOfWeek)
+                        put("period_number", s.periodNumber)
+                        put("start_time", s.startTime)
+                        put("end_time", s.endTime)
+                        put("subject", s.subject)
+                        put("teacher_name", s.teacherName)
+                        if (s.teacherEmail.isNotBlank()) put("teacher_email", s.teacherEmail)
+                    })
+                }
+                api.insertRows("timetables", chunkArr)
+            }
+            true
+        }.getOrDefault(false)
+    }
+
+    suspend fun promoteStudentsToNextClass(studentIds: List<String>, targetClass: String): Int {
+        var count = 0
+        studentIds.forEach { id ->
+            runCatching {
+                api.patchRows(
+                    "students",
+                    "id=eq.${SupabaseApi.encodeParam(id)}",
+                    JSONObject().put("class_name", targetClass),
+                )
+                count++
+            }
+        }
+        return count
+    }
+
+    suspend fun batchSoftArchiveStudents(studentIds: List<String>): Int {
+        val nowIso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).format(Date())
+        var count = 0
+        studentIds.forEach { id ->
+            runCatching {
+                api.patchRows(
+                    "students",
+                    "id=eq.${SupabaseApi.encodeParam(id)}",
+                    JSONObject().apply {
+                        put("status", "Archived")
+                        put("deleted_at", nowIso)
+                    },
+                )
+                count++
+            }
+        }
+        return count
+    }
 }
+

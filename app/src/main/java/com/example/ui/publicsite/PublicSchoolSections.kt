@@ -1,3 +1,7 @@
+/*
+ * SARASWATI Smart School OS
+ * Developed & Authored by Shashwat Mishra
+ */
 package com.example.ui.publicsite
 
 import androidx.compose.animation.AnimatedContent
@@ -21,14 +25,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.R
 import com.example.model.*
 import com.example.ui.components.*
@@ -45,12 +50,12 @@ internal fun PublicEyebrow(label: String) {
             modifier = Modifier
                 .width(28.dp)
                 .height(2.dp)
-                .background(Brush.horizontalGradient(listOf(SaffronBright, Color.Transparent))),
+                .background(Brush.horizontalGradient(listOf(ext.saffron, Color.Transparent))),
         )
         Text(
             text = label.uppercase(),
             style = MaterialTheme.typography.labelSmall,
-            color = if (ext.isDark) SaffronBright else Color(0xFFB45309),
+            color = if (ext.isDark) ext.saffron else ext.deepIndigo,
             fontWeight = FontWeight.Bold,
             letterSpacing = 1.6.sp,
         )
@@ -98,7 +103,7 @@ internal fun PublicAcademicStagesSection(
                     onClick = { onSelectStage(stage.id) },
                     shape = RoundedCornerShape(18.dp),
                     color = if (selected) cs.primaryContainer else cs.surface,
-                    border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) IndigoDeep else ext.cardBorder),
+                    border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) ext.deepIndigo else ext.cardBorder),
                     modifier = Modifier
                         .width(210.dp)
                         .testTag("academic_stage_${stage.id}"),
@@ -109,7 +114,7 @@ internal fun PublicAcademicStagesSection(
                                 .fillMaxWidth()
                                 .height(4.dp)
                                 .background(
-                                    if (selected) Brush.horizontalGradient(listOf(IndigoDeep, SaffronBright))
+                                    if (selected) Brush.horizontalGradient(listOf(ext.deepIndigo, ext.saffron))
                                     else Brush.horizontalGradient(listOf(ext.cardBorder, ext.cardBorder)),
                                 ),
                         )
@@ -143,12 +148,12 @@ internal fun PublicAcademicStagesSection(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         StatusBadge("${stage.title} · ${stage.subtitle}", BadgeTone.INDIGO)
-                        Icon(Icons.Default.School, contentDescription = null, tint = IndigoPrimary)
+                        Icon(Icons.Default.School, contentDescription = null, tint = cs.primary)
                     }
                     Text(stage.focusTitle, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text(stage.summary, style = MaterialTheme.typography.bodyMedium, color = ext.mutedText)
 
-                    Text("KEY STAGE PILLARS", style = MaterialTheme.typography.labelSmall, color = SaffronBright, fontWeight = FontWeight.Bold)
+                    Text("KEY STAGE PILLARS", style = MaterialTheme.typography.labelSmall, color = ext.saffron, fontWeight = FontWeight.Bold)
                     stage.pillars.forEach { (pTitle, pDetail) ->
                         Surface(shape = RoundedCornerShape(14.dp), color = ext.subtleSurface) {
                             Row(
@@ -156,7 +161,7 @@ internal fun PublicAcademicStagesSection(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalAlignment = Alignment.Top,
                             ) {
-                                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = IndigoPrimary, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = cs.primary, modifier = Modifier.size(18.dp))
                                 Column {
                                     Text(pTitle, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                                     Text(pDetail, style = MaterialTheme.typography.bodySmall, color = ext.mutedText)
@@ -229,23 +234,53 @@ internal fun PublicReportCardVerificationSection(
         ) {
             Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = sessionYear,
-                        onValueChange = { sessionYear = it },
-                        label = { Text("Session") },
-                        singleLine = true,
-                        modifier = Modifier.weight(0.9f),
-                    )
+                    var sessionMenuOpen by remember { mutableStateOf(false) }
+                    Box(modifier = Modifier.weight(0.9f)) {
+                        OutlinedTextField(
+                            value = sessionYear,
+                            onValueChange = { sessionYear = it },
+                            label = { Text("Session") },
+                            trailingIcon = {
+                                IconButton(onClick = { sessionMenuOpen = true }, modifier = Modifier.minimumInteractiveComponentSize()) {
+                                    Icon(Icons.Default.ArrowDropDown, contentDescription = "Select session")
+                                }
+                            },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("public_report_session_input"),
+                        )
+                        DropdownMenu(expanded = sessionMenuOpen, onDismissRequest = { sessionMenuOpen = false }) {
+                            listOf("2026-27", "2025-26").forEach { ses ->
+                                DropdownMenuItem(
+                                    text = { Text("Session $ses") },
+                                    onClick = { sessionYear = ses; sessionMenuOpen = false },
+                                )
+                            }
+                        }
+                    }
                     Box(modifier = Modifier.weight(1.1f)) {
                         OutlinedTextField(
                             value = className,
                             onValueChange = {},
                             readOnly = true,
                             label = { Text("Class") },
-                            trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null) },
-                            modifier = Modifier.fillMaxWidth().clickable { classMenuOpen = true },
+                            trailingIcon = {
+                                IconButton(onClick = { classMenuOpen = true }, modifier = Modifier.minimumInteractiveComponentSize()) {
+                                    Icon(Icons.Default.ArrowDropDown, contentDescription = "Select class")
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
                         )
-                        DropdownMenu(expanded = classMenuOpen, onDismissRequest = { classMenuOpen = false }) {
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .clickable { classMenuOpen = true }
+                                .testTag("public_report_class_selector"),
+                        )
+                        DropdownMenu(
+                            expanded = classMenuOpen,
+                            onDismissRequest = { classMenuOpen = false },
+                            modifier = Modifier.heightIn(max = 320.dp),
+                        ) {
                             SchoolConstants.CLASSES_LIST.forEach { cls ->
                                 DropdownMenuItem(text = { Text(cls) }, onClick = { className = cls; classMenuOpen = false })
                             }
@@ -263,7 +298,7 @@ internal fun PublicReportCardVerificationSection(
                     Button(
                         onClick = { onVerify(sessionYear, className, rollNo) },
                         enabled = !busy,
-                        colors = ButtonDefaults.buttonColors(containerColor = IndigoDeep),
+                        colors = ButtonDefaults.buttonColors(containerColor = ext.deepIndigo),
                         modifier = Modifier.height(52.dp).testTag("public_report_verify_button"),
                     ) {
                         Text(if (busy) "..." else "Verify Result", fontWeight = FontWeight.Bold)
@@ -375,16 +410,24 @@ internal fun PublicGallerySection(
                                             .height(132.dp)
                                             .background(IndigoMidnight),
                                     ) {
-                                        if (photo.imageUrl.isNotBlank()) {
+                                        val galContext = LocalContext.current
+                                        val galReq = remember(galContext, photo.imageUrl, photo.localDrawableRes) {
+                                            val source: Any? = when {
+                                                photo.imageUrl.isNotBlank() -> photo.imageUrl
+                                                photo.localDrawableRes != null -> photo.localDrawableRes
+                                                else -> null
+                                            }
+                                            source?.let {
+                                                ImageRequest.Builder(galContext)
+                                                    .data(it)
+                                                    .size(540, 360)
+                                                    .crossfade(false)
+                                                    .build()
+                                            }
+                                        }
+                                        if (galReq != null) {
                                             AsyncImage(
-                                                model = photo.imageUrl,
-                                                contentDescription = photo.eventTitle,
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier.fillMaxSize(),
-                                            )
-                                        } else if (photo.localDrawableRes != null) {
-                                            Image(
-                                                painter = painterResource(photo.localDrawableRes),
+                                                model = galReq,
                                                 contentDescription = photo.eventTitle,
                                                 contentScale = ContentScale.Crop,
                                                 modifier = Modifier.fillMaxSize(),
@@ -506,7 +549,7 @@ internal fun PublicNoticeBoardSection(notices: List<NoticeItem>) {
                     if (n.summary.isNotBlank()) {
                         Text(n.summary, style = MaterialTheme.typography.bodySmall, color = ext.mutedText)
                     }
-                    Text("Audience: ${n.audience} · ${n.issuedBy}", style = MaterialTheme.typography.labelSmall, color = IndigoPrimary)
+                    Text("Audience: ${n.audience} · ${n.issuedBy}", style = MaterialTheme.typography.labelSmall, color = cs.primary)
                 }
             }
         }
@@ -602,10 +645,24 @@ internal fun PublicAdmissionInquirySection(
                             onValueChange = {},
                             readOnly = true,
                             label = { Text("Class *") },
-                            trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null) },
-                            modifier = Modifier.fillMaxWidth().clickable { classDropdownOpen = true },
+                            trailingIcon = {
+                                IconButton(onClick = { classDropdownOpen = true }, modifier = Modifier.minimumInteractiveComponentSize()) {
+                                    Icon(Icons.Default.ArrowDropDown, contentDescription = "Select class")
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
                         )
-                        DropdownMenu(expanded = classDropdownOpen, onDismissRequest = { classDropdownOpen = false }) {
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .clickable { classDropdownOpen = true }
+                                .testTag("inquiry_class_selector"),
+                        )
+                        DropdownMenu(
+                            expanded = classDropdownOpen,
+                            onDismissRequest = { classDropdownOpen = false },
+                            modifier = Modifier.heightIn(max = 320.dp),
+                        ) {
                             SchoolConstants.CLASSES_LIST.forEach { cls ->
                                 DropdownMenuItem(
                                     text = { Text(cls) },
@@ -626,7 +683,7 @@ internal fun PublicAdmissionInquirySection(
                     onClick = { onSubmitInquiry(studentName, parentName, phone, applyingClass, previousSchool) },
                     enabled = !inquiryBusy,
                     shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = IndigoDeep),
+                    colors = ButtonDefaults.buttonColors(containerColor = ext.deepIndigo),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp)
@@ -690,7 +747,7 @@ internal fun PublicTcVerificationSection(
                     Button(
                         onClick = { onVerifyTc(tcLookup) },
                         enabled = !tcBusy,
-                        colors = ButtonDefaults.buttonColors(containerColor = SaffronBright, contentColor = IndigoMidnight),
+                        colors = ButtonDefaults.buttonColors(containerColor = ext.saffron, contentColor = ext.heroStart),
                         modifier = Modifier.height(52.dp).testTag("tc_verify_button"),
                     ) {
                         Text(if (tcBusy) "…" else "Verify TC", fontWeight = FontWeight.Bold)
@@ -758,9 +815,13 @@ internal fun PublicTcVerificationSection(
 internal fun PublicContactFooterSection(
     onOpenLogin: () -> Unit,
     onJumpSection: (Int) -> Unit,
+    onOpenDeveloperInfo: () -> Unit = {},
 ) {
+    val ext = LocalSaraswatiColors.current
+    val activeFest = LocalActiveFestival.current
+    val footerBg = if (activeFest != null) ext.heroStart else DarkBackground
     Surface(
-        color = DarkBackground,
+        color = footerBg,
         contentColor = Color.White,
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -772,18 +833,18 @@ internal fun PublicContactFooterSection(
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                RotatingCrestRing(size = 46.dp, ringColor = SaffronBright)
+                RotatingCrestRing(size = 46.dp, ringColor = ext.saffron)
                 Column {
                     Text(SchoolConstants.SCHOOL_NAME, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White)
-                    Text("${SchoolConstants.AFFILIATION} · School Code ${SchoolConstants.SCHOOL_CODE}", style = MaterialTheme.typography.labelSmall, color = SaffronBright)
+                    Text("${SchoolConstants.AFFILIATION} · School Code ${SchoolConstants.SCHOOL_CODE}", style = MaterialTheme.typography.labelSmall, color = ext.saffronGold)
                 }
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                FooterInfoRow(Icons.Default.LocationOn, SchoolConstants.ADDRESS)
-                FooterInfoRow(Icons.Default.Schedule, SchoolConstants.OFFICE_HOURS)
-                FooterInfoRow(Icons.Default.Phone, SchoolConstants.PHONE)
-                FooterInfoRow(Icons.Default.Email, SchoolConstants.EMAIL)
+                FooterInfoRow(Icons.Default.LocationOn, SchoolConstants.ADDRESS, ext.saffronGold)
+                FooterInfoRow(Icons.Default.Schedule, SchoolConstants.OFFICE_HOURS, ext.saffronGold)
+                FooterInfoRow(Icons.Default.Phone, SchoolConstants.PHONE, ext.saffronGold)
+                FooterInfoRow(Icons.Default.Email, SchoolConstants.EMAIL, ext.saffronGold)
             }
 
             HorizontalDivider(color = Color.White.copy(alpha = 0.14f))
@@ -793,14 +854,37 @@ internal fun PublicContactFooterSection(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("About", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.78f), modifier = Modifier.clickable { onJumpSection(3) })
                     Text("Academics", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.78f), modifier = Modifier.clickable { onJumpSection(5) })
                     Text("Notices", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.78f), modifier = Modifier.clickable { onJumpSection(7) })
+                    Text("Downloads", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.78f), modifier = Modifier.clickable { onJumpSection(11) })
                     Text("Verify TC", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.78f), modifier = Modifier.clickable { onJumpSection(9) })
                 }
                 TextButton(onClick = onOpenLogin) {
-                    Text("Portal Login →", color = SaffronBright, fontWeight = FontWeight.Bold)
+                    Text("Portal Login →", color = ext.saffronGold, fontWeight = FontWeight.Bold)
+                }
+            }
+
+            Surface(
+                onClick = onOpenDeveloperInfo,
+                shape = RoundedCornerShape(999.dp),
+                color = Color.White.copy(alpha = 0.08f),
+                border = BorderStroke(1.dp, ext.saffronGold.copy(alpha = 0.45f)),
+                modifier = Modifier.testTag("footer_developer_badge"),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(Icons.Default.Code, contentDescription = null, tint = ext.saffronGold, modifier = Modifier.size(15.dp))
+                    Text(
+                        "${SchoolConstants.DEVELOPER_CREDIT} · ${SchoolConstants.APP_VERSION_LABEL}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ext.saffronGold,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
             }
 
@@ -814,9 +898,9 @@ internal fun PublicContactFooterSection(
 }
 
 @Composable
-private fun FooterInfoRow(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String) {
+private fun FooterInfoRow(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, tint: Color) {
     Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Icon(icon, contentDescription = null, tint = SaffronBright, modifier = Modifier.size(16.dp))
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
         Text(text, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.82f))
     }
 }

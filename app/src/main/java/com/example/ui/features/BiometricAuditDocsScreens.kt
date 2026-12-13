@@ -356,6 +356,40 @@ fun SystemDocsScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item { SectionHeader("SARASWATI System Documentation", "Architecture, RBAC workflows & developer reference · ${profile.designation}") }
+        item {
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = cs.primaryContainer.copy(alpha = 0.32f),
+                border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.45f)),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Default.Code, contentDescription = null, tint = cs.primary, modifier = Modifier.size(28.dp))
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            com.example.model.SchoolConstants.DEVELOPER_CREDIT,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = cs.onSurface,
+                        )
+                        Text(
+                            "${com.example.model.SchoolConstants.DEVELOPER_ROLE} · ${com.example.model.SchoolConstants.APP_VERSION_LABEL}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.primary,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            "Engineered natively in Kotlin & Jetpack Compose with offline-first Room SQLite persistence, FNV-1a audit ledger, Material 3 adaptive architecture, and CBSE exam broadsheet automation.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ext.mutedText,
+                        )
+                    }
+                }
+            }
+        }
         items(sections) { (title, body) ->
             Surface(shape = MaterialTheme.shapes.large, color = cs.surface, border = BorderStroke(1.dp, ext.cardBorder)) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

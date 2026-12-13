@@ -4,6 +4,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -25,7 +26,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.MainViewModel
 import com.example.model.RoleProfile
 import com.example.ui.components.*
-import com.example.ui.theme.CrestBackdrop
 import com.example.ui.theme.IndigoDeep
 import com.example.ui.theme.LocalSaraswatiColors
 import com.example.utils.FestivalThemeEngine
@@ -61,14 +61,35 @@ fun DesignerCmsStudioScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    SectionHeader("Designer CMS & Festival Studio", "Live site_cms_overrides synced to Website & Android App")
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        SectionHeader("Designer CMS & Festival Studio", "Live site_cms_overrides synced to Website & Android App")
+                    }
+                    OutlinedButton(onClick = { viewModel.resetAllCmsOverrides() }, modifier = Modifier.height(48.dp)) {
+                        Icon(Icons.Default.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Reset")
+                    }
                 }
-                OutlinedButton(onClick = { viewModel.resetAllCmsOverrides() }, modifier = Modifier.height(48.dp)) {
-                    Icon(Icons.Default.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Reset")
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { viewModel.enterDesignerPublicStudio(openToolbar = true) },
+                        colors = ButtonDefaults.buttonColors(containerColor = IndigoDeep),
+                        modifier = Modifier.weight(1f).height(46.dp),
+                    ) {
+                        Icon(Icons.Default.Palette, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Public Studio", maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = { viewModel.exitDesignerPublicStudioToPortal(com.example.model.NavView.PAGES_MANAGER) },
+                        modifier = Modifier.weight(1f).height(46.dp),
+                    ) {
+                        Icon(Icons.Default.Web, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Pages Manager", maxLines = 1)
+                    }
                 }
             }
         }
@@ -81,10 +102,20 @@ fun DesignerCmsStudioScreen(
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    SaraswatiCrestImage(
-                        contentDescription = "Current Crest Logo",
-                        modifier = Modifier.size(64.dp).clip(CircleShape).background(CrestBackdrop),
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(68.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFFFFDF9))
+                            .border(1.5.dp, ext.saffron.copy(alpha = 0.6f), CircleShape)
+                            .padding(5.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        SaraswatiCrestImage(
+                            contentDescription = "Current Crest Logo",
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Official School Crest Emblem", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text(

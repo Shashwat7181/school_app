@@ -1,9 +1,13 @@
+/*
+ * SARASWATI Smart School OS
+ * Developed & Authored by Shashwat Mishra
+ */
 package com.example.utils
 
 import com.example.model.*
 
-object AiSahayakEngine {
-    fun getQuickPrompts(role: UserRole?): List<String> = when (role) {
+object SmartHelpDeskEngine {
+    fun getQuickTopics(role: UserRole?): List<String> = when (role) {
         UserRole.PRINCIPAL, UserRole.DESIGNER -> listOf(
             "School attendance & student count summary",
             "How many admission inquiries are new?",
@@ -42,7 +46,9 @@ object AiSahayakEngine {
         events: List<SchoolEventRecord>,
     ): String {
         val q = query.trim().lowercase()
-        if (q.isBlank()) return "Namaste! Main SARASWATI AI Sahayak hoon. Attendance, Fees, Homework, Admissions, ya CBSE Exams ke baare me poochhein."
+        if (q.isBlank()) {
+            return "Namaste! Main SARASWATI Smart Help Desk hoon. Attendance, Fees, Homework, Admissions, ya CBSE Exams ke baare me poochhein."
+        }
 
         val linked = AcademicLogic.findLinkedStudent(students, profile)
 
@@ -52,6 +58,9 @@ object AiSahayakEngine {
                     "Address: ${SchoolConstants.ADDRESS}\n" +
                     "Office Hours: ${SchoolConstants.OFFICE_HOURS}\n" +
                     "Phone: ${SchoolConstants.PHONE} | Email: ${SchoolConstants.EMAIL}"
+
+            q.contains("developer") || q.contains("author") || q.contains("shashwat") || q.contains("made") || q.contains("kisne") ->
+                "👨‍💻 Designed & Developed by ${SchoolConstants.DEVELOPER_NAME} (${SchoolConstants.DEVELOPER_ROLE}) for ${SchoolConstants.SCHOOL_NAME}, ${SchoolConstants.CITY}."
 
             q.contains("admission") || q.contains("inquir") || q.contains("pravesh") -> {
                 val newCount = inquiries.count { it.status == "New" }

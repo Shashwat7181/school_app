@@ -3,11 +3,17 @@ package com.example.ui.portals
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.filled.*
@@ -27,8 +33,10 @@ import com.example.MainViewModel
 import com.example.model.NavView
 import com.example.model.RoleProfile
 import com.example.ui.components.*
+import com.example.ui.features.Student360BottomSheet
 import com.example.ui.theme.*
 import com.example.utils.AcademicLogic
+import com.example.utils.ExecutiveAnalyticsLogic
 import com.example.utils.RevisionFlashcardsData
 
 @Composable
@@ -39,6 +47,7 @@ fun StudentDashboardScreen(
 ) {
     val cs = MaterialTheme.colorScheme
     val ext = LocalSaraswatiColors.current
+    val activeFest = LocalActiveFestival.current
 
     val students by viewModel.students.collectAsStateWithLifecycle()
     val attendance by viewModel.attendance.collectAsStateWithLifecycle()
@@ -49,6 +58,11 @@ fun StudentDashboardScreen(
     val feeStructures by viewModel.feeStructures.collectAsStateWithLifecycle()
     val notices by viewModel.notices.collectAsStateWithLifecycle()
     val events by viewModel.events.collectAsStateWithLifecycle()
+    val feeTransactions by viewModel.feeTransactions.collectAsStateWithLifecycle()
+    val biometricPunches by viewModel.biometricPunches.collectAsStateWithLifecycle()
+    val activeSession by viewModel.activeSession.collectAsStateWithLifecycle()
+
+    var showMy360Sheet by remember { mutableStateOf(false) }
 
     val linked = remember(students, profile) { AcademicLogic.findLinkedStudent(students, profile) }
     val myAttendanceRows = remember(attendance, linked) {
@@ -87,6 +101,9 @@ fun StudentDashboardScreen(
         animationSpec = tween(durationMillis = 360),
         label = "flashcardFlip",
     )
+    val houseStandings = remember(students, attendance, marksRows) {
+        ExecutiveAnalyticsLogic.computeHouseStandings(students, attendance, marksRows)
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -96,34 +113,128 @@ fun StudentDashboardScreen(
         // Student Hero Banner matching StudentDashboard.tsx
         item {
             BouncyEntrance {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(MaterialTheme.shapes.large)
-                        .background(Brush.linearGradient(listOf(IndigoMidnight, IndigoDeep))),
+                Surface(
+                    shape = MaterialTheme.shapes.large,
+                    color = Color.Transparent,
+                    border = BorderStroke(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.28f), ext.saffron.copy(alpha = 0.55f)))),
+                    shadowElevation = 6.dp,
                 ) {
-                    Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        StatusBadge(
-                            if (linked != null) "${linked.className}-${linked.section} · Roll ${linked.rollNo}" else "Student / Parent",
-                            BadgeTone.SAFFRON,
-                        )
-                        Text(linked?.name ?: profile.userName, style = MaterialTheme.typography.headlineSmall, color = Color.White, fontWeight = FontWeight.Bold)
-                        Text(
-                            if (linked != null) "Adm No: ${linked.admissionNo} · House: ${linked.house}" else profile.email,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.85f),
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            AssistChip(
-                                onClick = { onNavigate(NavView.MARKS) },
-                                label = { Text("Report Card") },
-                                colors = AssistChipDefaults.assistChipColors(containerColor = SaffronBright, labelColor = IndigoMidnight),
-                            )
-                            AssistChip(
-                                onClick = { onNavigate(NavView.ID_CARDS) },
-                                label = { Text("ID & Admit Card") },
-                                colors = AssistChipDefaults.assistChipColors(containerColor = Color.White.copy(alpha = 0.14f), labelColor = Color.White),
-                            )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(MaterialTheme.shapes.large)
+                            .background(Brush.linearGradient(listOf(ext.heroStart, ext.heroEnd)))
+                            .shimmerSheen(maxAlpha = 0.09f, durationMillis = 4200),
+                    ) {
+                        FestivalAmbientCanvas(festivalResult = activeFest, modifier = Modifier.matchParentSize())
+                        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                StatusBadge(
+                                    if (linked != null) "${linked.className}-${linked.section} · Roll ${linked.rollNo}" else "Student / Parent",
+                                    BadgeTone.SAFFRON,
+                                )
+                                RotatingCrestRing(size = 42.dp, ringColor = ext.saffron)
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(linked?.name ?: profile.userName, style = MaterialTheme.typography.headlineSmall, color = Color.White, fontWeight = FontWeight.ExtraBold)
+                                Text(
+                                    if (linked != null) "Adm No: ${linked.admissionNo} · House: ${linked.house}" else profile.email,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color.White.copy(alpha = 0.82f),
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                HeroGlassPill(
+                                    label = "360° Portfolio",
+                                    icon = Icons.Default.AccountCircle,
+                                    isPrimary = true,
+                                    onClick = { if (linked != null) showMy360Sheet = true else onNavigate(NavView.MARKS) },
+                                )
+                                HeroGlassPill(
+                                    label = "10x Tools",
+                                    icon = Icons.Default.Bolt,
+                                    onClick = { onNavigate(NavView.SMART_HUB) },
+                                )
+                                HeroGlassPill(
+                                    label = "Report Card",
+                                    icon = Icons.Default.WorkspacePremium,
+                                    onClick = { onNavigate(NavView.MARKS) },
+                                )
+                                HeroGlassPill(
+                                    label = "ID Card",
+                                    icon = Icons.Default.Badge,
+                                    onClick = { onNavigate(NavView.ID_CARDS) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 1-Tap Student & Parent Hub
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SectionHeader("1-Tap Student Hub", "Instant access to classes, fees & cards")
+                val rows = listOf(
+                    listOf(
+                        Triple("Homework", Icons.AutoMirrored.Filled.Assignment) { onNavigate(NavView.HOMEWORK) },
+                        Triple("Report Card", Icons.Default.WorkspacePremium) { onNavigate(NavView.MARKS) },
+                        Triple("Fees & Pay", Icons.Default.AccountBalanceWallet) { onNavigate(NavView.FEES) },
+                    ),
+                    listOf(
+                        Triple("Attendance", Icons.Default.FactCheck) { onNavigate(NavView.ATTENDANCE) },
+                        Triple("Timetable", Icons.Default.Schedule) { onNavigate(NavView.TIMETABLE) },
+                        Triple("ID Card", Icons.Default.Badge) { onNavigate(NavView.ID_CARDS) },
+                    ),
+                    listOf(
+                        Triple("PTM Slots", Icons.Default.EventAvailable) { onNavigate(NavView.PTM_BOOKING) },
+                        Triple("Library", Icons.Default.LocalLibrary) { onNavigate(NavView.LIBRARY) },
+                        Triple("Certificates", Icons.Default.Verified) { onNavigate(NavView.CERTIFICATES) },
+                    ),
+                )
+                rows.forEach { rowItems ->
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        rowItems.forEach { (label, icon, onClickAction) ->
+                            GlassmorphicCard(
+                                accentColor = cs.primary,
+                                cornerRadius = 16.dp,
+                                onClick = onClickAction,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("student_quick_${label.lowercase().replace(" ", "_").replace("&", "")}"),
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 11.dp, horizontal = 6.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                Brush.linearGradient(
+                                                    listOf(cs.primary.copy(alpha = 0.22f), ext.saffron.copy(alpha = 0.16f)),
+                                                ),
+                                            ),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(icon, contentDescription = label, tint = cs.primary, modifier = Modifier.size(18.dp))
+                                    }
+                                    Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                }
+                            }
                         }
                     }
                 }
@@ -132,21 +243,17 @@ fun StudentDashboardScreen(
 
         // Daily Morning Assembly Spotlight Banner
         item {
-            BouncyEntrance(delayMillis = 40) {
-                MorningAssemblyBannerCard()
-            }
+            MorningAssemblyBannerCard()
         }
 
         // Orbital Attendance Progress Card + Fee KPI matching StudentDashboard.tsx
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = cs.surface,
-                    border = BorderStroke(1.dp, ext.cardBorder),
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable { onNavigate(NavView.ATTENDANCE) },
+                GlassmorphicCard(
+                    accentColor = ext.emerald,
+                    cornerRadius = 16.dp,
+                    onClick = { onNavigate(NavView.ATTENDANCE) },
+                    modifier = Modifier.weight(1f),
                 ) {
                     Row(
                         modifier = Modifier.padding(14.dp),
@@ -199,19 +306,38 @@ fun StudentDashboardScreen(
             }
         }
 
+        // Live House Championship Standing
+        if (houseStandings.isNotEmpty()) {
+            item {
+                HouseStandingPodiumCard(
+                    standings = houseStandings,
+                    highlightedHouse = linked?.house,
+                )
+            }
+        }
+
         // Daily Concept Revision Flashcard (with 3D flip animation)
         item {
             val activeCard = dailyCards[cardIndex % dailyCards.size]
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionHeader("Daily Revision Flashcards", "Tier: $tierLabel · Tap card to flip")
+                val flashInteraction = remember { MutableInteractionSource() }
+                val flashScale by rememberSpringPressScale(flashInteraction, pressedScale = 0.97f)
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
                         .graphicsLayer {
+                            scaleX = flashScale
+                            scaleY = flashScale
                             rotationY = flipRotation
                             cameraDistance = 12f * density
                         }
-                        .clickable { flipped = !flipped }
+                        .clip(MaterialTheme.shapes.large)
+                        .clickable(
+                            interactionSource = flashInteraction,
+                            indication = LocalIndication.current,
+                            onClick = { flipped = !flipped },
+                        )
                         .testTag("student_revision_flashcard"),
                     shape = MaterialTheme.shapes.large,
                     color = if (flipRotation <= 90f) cs.surface else cs.primaryContainer,
@@ -334,5 +460,22 @@ fun StudentDashboardScreen(
                 }
             }
         }
+    }
+
+    val linkedStudent = linked
+    if (showMy360Sheet && linkedStudent != null) {
+        Student360BottomSheet(
+            student = linkedStudent,
+            attendance = attendance,
+            marksRows = marksRows,
+            feeRecords = feeRecords,
+            feeAccounts = feeAccounts,
+            feeStructures = feeStructures,
+            feeTransactions = feeTransactions,
+            biometricPunches = biometricPunches,
+            activeSession = activeSession,
+            onDismiss = { showMy360Sheet = false },
+            onExportFeedback = { title, err -> viewModel.notifyUser(title, isError = err) },
+        )
     }
 }

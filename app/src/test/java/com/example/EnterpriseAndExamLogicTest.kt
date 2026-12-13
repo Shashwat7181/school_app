@@ -111,12 +111,51 @@ class EnterpriseAndExamLogicTest {
         val explicit = FestivalThemeEngine.resolveActiveFestival("diwali")
         assertNotNull(explicit)
         assertEquals("Diwali", explicit?.festival?.label)
+        assertEquals(FestivalMotif.DIYA_LIGHTS, explicit?.festival?.motif)
 
         val off = FestivalThemeEngine.resolveActiveFestival("off")
         assertNull(off)
 
-        val lunar = FestivalThemeEngine.computeLunarFestivalsForYear(2026)
-        assertTrue(lunar.diwali.isNotBlank())
-        assertTrue(lunar.holi.isNotBlank())
+        assertEquals(8, FestivalThemeEngine.FESTIVAL_THEMES.size)
+        FestivalThemeEngine.FESTIVAL_THEMES.values.forEach { cfg ->
+            assertNotEquals("Each festival must define a dedicated motif", FestivalMotif.STANDARD, cfg.motif)
+            assertNotEquals("Light bg and primary must differ for ${cfg.id}", cfg.lightBgHex, cfg.lightPrimaryHex)
+            assertNotEquals("Dark bg and primary must differ for ${cfg.id}", cfg.darkBgHex, cfg.darkPrimaryHex)
+        }
+
+        val lunar1 = FestivalThemeEngine.computeLunarFestivalsForYear(2026)
+        val lunar2 = FestivalThemeEngine.computeLunarFestivalsForYear(2026)
+        assertSame("Repeated lunar lookup should hit cache", lunar1, lunar2)
+        assertTrue(lunar1.diwali.isNotBlank())
+        assertTrue(lunar1.holi.isNotBlank())
+    }
+
+    @Test
+    fun testCustomPagesLogic() {
+        assertEquals("annual-sports-day-2026", CustomPagesLogic.sanitizeSlug("Annual Sports Day 2026!"))
+        assertEquals("custom-page", CustomPagesLogic.sanitizeSlug("   "))
+
+        val html = """
+            <h2>Sports Schedule</h2>
+            <div style="text-align: center"><strong>Opening Ceremony</strong> at <em>08:30 AM</em></div>
+            <ul><li>100m Race</li><li>Relay</li></ul>
+            <img src="https://example.com/track.jpg" alt="Track" />
+            <a class="btn" href="#portal=events">View Events</a>
+        """.trimIndent()
+        val blocks = CustomPagesLogic.parseRichBlocks(html)
+        assertTrue(blocks.any { it is RichBlock.Heading && it.text == "Sports Schedule" })
+        assertTrue(blocks.any { it is RichBlock.Paragraph && it.align == "center" })
+        assertTrue(blocks.any { it is RichBlock.BulletList && it.items.size == 2 })
+        assertTrue(blocks.any { it is RichBlock.ImageBlock && it.url == "https://example.com/track.jpg" })
+        assertTrue(blocks.any { it is RichBlock.ActionButtonBlock && it.href == "#portal=events" })
+
+        val portalPage = CustomPageRecord("1", "Fees", "fees-link", redirectUrl = "#portal=fees")
+        assertTrue(CustomPagesLogic.resolveCustomPageAction(portalPage) is CustomPageAction.RedirectPortal)
+
+        val extPage = CustomPageRecord("2", "CBSE", "cbse", redirectUrl = "https://cbse.gov.in")
+        assertTrue(CustomPagesLogic.resolveCustomPageAction(extPage) is CustomPageAction.RedirectExternal)
+
+        val regularPage = CustomPageRecord("3", "About", "about-campus")
+        assertTrue(CustomPagesLogic.resolveCustomPageAction(regularPage) is CustomPageAction.OpenPage)
     }
 }

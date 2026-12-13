@@ -1,3 +1,7 @@
+/*
+ * SARASWATI Smart School OS
+ * Developed & Authored by Shashwat Mishra
+ */
 package com.example
 
 import android.app.Application
@@ -9,12 +13,12 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.*
 import com.example.model.*
 import com.example.utils.AcademicLogic
-import com.example.utils.AiSahayakEngine
 import com.example.utils.EnterpriseErpLogic
 import com.example.utils.ExamEngineLogic
 import com.example.utils.FestivalThemeEngine
 import com.example.utils.NotificationHelper
 import com.example.utils.PaperBuilder
+import com.example.utils.SmartHelpDeskEngine
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.*
@@ -234,35 +238,168 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _securityAuditLogs = MutableStateFlow<List<SecurityAuditEntry>>(emptyList())
     val securityAuditLogs: StateFlow<List<SecurityAuditEntry>> = _securityAuditLogs.asStateFlow()
 
-    private val _aiMessages = MutableStateFlow<List<ChatMessage>>(
+    private val _customPages = MutableStateFlow<List<CustomPageRecord>>(emptyList())
+    val customPages: StateFlow<List<CustomPageRecord>> = _customPages.asStateFlow()
+
+    private val _importantDownloads = MutableStateFlow(com.example.utils.ImportantDownloadsEngine.STARTER_DOWNLOADS)
+    val importantDownloads: StateFlow<List<ImportantDownloadRecord>> = _importantDownloads.asStateFlow()
+
+    private val _busyDownloadId = MutableStateFlow<String?>(null)
+    val busyDownloadId: StateFlow<String?> = _busyDownloadId.asStateFlow()
+
+    private val _downloadUploadBusy = MutableStateFlow(false)
+    val downloadUploadBusy: StateFlow<Boolean> = _downloadUploadBusy.asStateFlow()
+
+    private val _topperAlumni = MutableStateFlow(com.example.utils.CampusExtensionsEngine.DEFAULT_TOPPERS_ALUMNI)
+    val topperAlumni: StateFlow<List<TopperAlumniRecord>> = _topperAlumni.asStateFlow()
+
+    private val _ptmSlots = MutableStateFlow(com.example.utils.CampusExtensionsEngine.DEFAULT_PTM_SLOTS)
+    val ptmSlots: StateFlow<List<PtmSlotRecord>> = _ptmSlots.asStateFlow()
+
+    private val _libraryBooks = MutableStateFlow(com.example.utils.CampusExtensionsEngine.DEFAULT_LIBRARY_BOOKS)
+    val libraryBooks: StateFlow<List<LibraryBookRecord>> = _libraryBooks.asStateFlow()
+
+    private val _libraryLoans = MutableStateFlow(com.example.utils.CampusExtensionsEngine.DEFAULT_LIBRARY_LOANS)
+    val libraryLoans: StateFlow<List<LibraryLoanRecord>> = _libraryLoans.asStateFlow()
+
+    private val _certificates = MutableStateFlow(com.example.utils.CampusExtensionsEngine.DEFAULT_CERTIFICATES)
+    val certificates: StateFlow<List<CertificateIssueRecord>> = _certificates.asStateFlow()
+
+    private val _busyCertificateId = MutableStateFlow<String?>(null)
+    val busyCertificateId: StateFlow<String?> = _busyCertificateId.asStateFlow()
+
+    private val _designerPublicStudioMode = MutableStateFlow(false)
+    val designerPublicStudioMode: StateFlow<Boolean> = _designerPublicStudioMode.asStateFlow()
+
+    private val _designerToolbarOpen = MutableStateFlow(true)
+    val designerToolbarOpen: StateFlow<Boolean> = _designerToolbarOpen.asStateFlow()
+
+    private val _requestedPortalView = MutableStateFlow<NavView?>(null)
+    val requestedPortalView: StateFlow<NavView?> = _requestedPortalView.asStateFlow()
+
+    private val _helpDeskMessages = MutableStateFlow<List<ChatMessage>>(
         listOf(
             ChatMessage(
                 id = "welcome",
                 sender = "assistant",
-                text = "Namaste! Main SARASWATI AI Sahayak hoon. Attendance, Fees, Homework, Admissions ya TC Verification ke baare me poochhein.",
+                text = "Namaste! Main SARASWATI Smart Help Desk hoon. Attendance, Fees, Homework, Admissions ya TC Verification ke baare me poochhein.",
                 timestamp = "Now",
             )
         )
     )
-    val aiMessages: StateFlow<List<ChatMessage>> = _aiMessages.asStateFlow()
+    val helpDeskMessages: StateFlow<List<ChatMessage>> = _helpDeskMessages.asStateFlow()
 
     private val seenNotificationIds = mutableSetOf<String>()
 
+    // Enterprise Core Engine StateFlows
+    private val _queuedOperations = MutableStateFlow<List<com.example.enterprise.QueuedOperationRecord>>(emptyList())
+    val queuedOperations: StateFlow<List<com.example.enterprise.QueuedOperationRecord>> = _queuedOperations.asStateFlow()
+
+    private val _syncConflicts = MutableStateFlow<List<com.example.enterprise.SyncConflictRecord>>(emptyList())
+    val syncConflicts: StateFlow<List<com.example.enterprise.SyncConflictRecord>> = _syncConflicts.asStateFlow()
+
+    private val _showOfflineQueueModal = MutableStateFlow(false)
+    val showOfflineQueueModal: StateFlow<Boolean> = _showOfflineQueueModal.asStateFlow()
+
+    private val _documentVerifications = MutableStateFlow<List<com.example.enterprise.DocumentVerificationRecord>>(emptyList())
+    val documentVerifications: StateFlow<List<com.example.enterprise.DocumentVerificationRecord>> = _documentVerifications.asStateFlow()
+
+    private val _docVerifyBusy = MutableStateFlow(false)
+    val docVerifyBusy: StateFlow<Boolean> = _docVerifyBusy.asStateFlow()
+
+    private val _docVerifyOutcome = MutableStateFlow<com.example.enterprise.DocumentVerificationOutcome?>(null)
+    val docVerifyOutcome: StateFlow<com.example.enterprise.DocumentVerificationOutcome?> = _docVerifyOutcome.asStateFlow()
+
+    private val _pendingVerifyCodeFromLink = MutableStateFlow<String?>(null)
+    val pendingVerifyCodeFromLink: StateFlow<String?> = _pendingVerifyCodeFromLink.asStateFlow()
+
+    private val _stateSnapshots = MutableStateFlow<List<com.example.enterprise.StateSnapshotRecord>>(emptyList())
+    val stateSnapshots: StateFlow<List<com.example.enterprise.StateSnapshotRecord>> = _stateSnapshots.asStateFlow()
+
+    private val _lastSolverReport = MutableStateFlow<com.example.enterprise.SolverReport?>(null)
+    val lastSolverReport: StateFlow<com.example.enterprise.SolverReport?> = _lastSolverReport.asStateFlow()
+
+    private val connectivityMonitor = com.example.enterprise.ConnectivityAutoMonitor(application) { isOnline ->
+        val wasOffline = _isOffline.value
+        _isOffline.value = !isOnline
+        if (isOnline && wasOffline) {
+            autoReplayOfflineQueue()
+        }
+    }
+
     init {
+        _activeFestival.value = FestivalThemeEngine.resolveActiveFestival(null)
+        connectivityMonitor.start()
+        _isOffline.value = !connectivityMonitor.isCurrentlyOnline()
         viewModelScope.launch {
-            sessionStore.hasSeenOnboarding.first()
-            // Match web app startup: always land directly on PublicSchoolScreen first; tour stays on-demand
+            // Land immediately on PublicSchoolScreen & warm UI from Room cache in <15ms
             _showOnboarding.value = false
             _onboardingInitialized.value = true
+
+            launch(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val cachedCms = erpRepo.readCachedCmsOverrides()
+                    if (cachedCms.isNotEmpty()) {
+                        _cmsOverrides.value = cachedCms
+                        _activeFestival.value = FestivalThemeEngine.resolveActiveFestival(cachedCms["site.festival_theme"])
+                    }
+                    val cachedGallery = repo.readCachedEventGallery()
+                    if (cachedGallery.isNotEmpty()) _publicGallery.value = cachedGallery
+                    val cachedNotices = repo.readCachedPublicNotices()
+                    if (cachedNotices.isNotEmpty()) _publicNotices.value = cachedNotices
+                    val cachedPages = erpRepo.readCachedCustomPages()
+                    if (cachedPages.isNotEmpty()) _customPages.value = cachedPages
+                    val cachedDownloads = repo.readCachedImportantDownloads()
+                    if (cachedDownloads.isNotEmpty()) _importantDownloads.value = cachedDownloads
+                    _topperAlumni.value = repo.readCachedToppersAlumni()
+                    _ptmSlots.value = repo.readCachedPtmSlots()
+                    _libraryBooks.value = repo.readCachedLibraryBooks()
+                    _libraryLoans.value = repo.readCachedLibraryLoans()
+                    _certificates.value = repo.readCachedCertificates()
+                    val cachedCrest = cachedCms["site.crest_logo"]?.takeIf { it.startsWith("http", true) }
+                        ?: repo.readCachedCrestLogo()
+                    if (!cachedCrest.isNullOrBlank()) _crestLogoUrl.value = cachedCrest
+                    _queuedOperations.value = repo.getQueuedOperations()
+                    _pendingMutationCount.value = _queuedOperations.value.size
+                    _documentVerifications.value = repo.readCachedDocumentVerifications()
+                    _stateSnapshots.value = repo.readCachedStateSnapshots()
+                }
+            }
+
+            launch { refreshPublicWebsite() }
 
             val auth = sessionStore.currentAuth()
             if (auth.accessToken.isNotBlank() && auth.profile != null) {
                 _currentProfile.value = auth.profile
+                if (com.example.utils.AppReviewAuth.isReviewProfile(auth.profile)) {
+                    hydrateReviewSandboxIfEmpty()
+                }
+                if (auth.profile.role == UserRole.DESIGNER) {
+                    _designerPublicStudioMode.value = true
+                    _designerToolbarOpen.value = true
+                }
                 val bioOn = sessionStore.biometricEnabled.first()
                 _biometricLocked.value = bioOn
+                launch(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching {
+                        val cachedStu = repo.readCachedStudents()
+                        if (cachedStu.isNotEmpty() && _students.value.isEmpty()) {
+                            _students.value = AcademicLogic.sortStudentsNumerically(cachedStu)
+                        }
+                        val cachedProf = repo.readCachedProfiles()
+                        if (cachedProf.isNotEmpty() && _profiles.value.isEmpty()) _profiles.value = cachedProf
+                        val cachedAtt = repo.readCachedAttendance()
+                        if (cachedAtt.isNotEmpty() && _attendance.value.isEmpty()) _attendance.value = cachedAtt
+                        val cachedHw = repo.readCachedHomework()
+                        if (cachedHw.isNotEmpty() && _homework.value.isEmpty()) _homework.value = cachedHw
+                        val cachedNot = repo.readCachedNotices()
+                        if (cachedNot.isNotEmpty() && _notices.value.isEmpty()) _notices.value = cachedNot
+                        val cachedEv = repo.readCachedEvents()
+                        if (cachedEv.isNotEmpty() && _events.value.isEmpty()) _events.value = cachedEv
+                    }
+                }
                 syncPortalData(quiet = true)
             }
-            refreshPublicWebsite()
         }
     }
 
@@ -316,15 +453,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _isOffline.value = !hasInternetConnection()
             runCatching {
-                val (gallery, isLive) = repo.fetchEventGalleryPublic()
-                _publicGallery.value = gallery
-                _isOffline.value = !isLive && !hasInternetConnection()
-                _publicNotices.value = repo.fetchPublicNotices()
-                val overrides = erpRepo.fetchAllCmsOverrides()
-                _cmsOverrides.value = overrides
-                _activeFestival.value = FestivalThemeEngine.resolveActiveFestival(overrides["site.festival_theme"])
-                val cmsLogo = overrides["site.crest_logo"]?.takeIf { it.startsWith("http", true) }
-                _crestLogoUrl.value = cmsLogo ?: repo.fetchSiteCrestLogo()
+                coroutineScope {
+                    launch {
+                        runCatching {
+                            val (gallery, isLive) = repo.fetchEventGalleryPublic()
+                            _publicGallery.value = gallery
+                            _isOffline.value = !isLive && !hasInternetConnection()
+                        }
+                    }
+                    launch {
+                        runCatching { _publicNotices.value = repo.fetchPublicNotices() }
+                    }
+                    val cmsDeferred = async { runCatching { erpRepo.fetchAllCmsOverrides() }.getOrElse { _cmsOverrides.value } }
+                    val crestDeferred = async { runCatching { repo.fetchSiteCrestLogo() }.getOrNull() }
+                    launch {
+                        runCatching { _customPages.value = erpRepo.fetchCustomPages() }
+                    }
+                    launch {
+                        runCatching { _importantDownloads.value = repo.fetchImportantDownloads() }
+                    }
+                    launch {
+                        runCatching { _topperAlumni.value = repo.fetchToppersAlumni() }
+                    }
+                    val overrides = cmsDeferred.await()
+                    _cmsOverrides.value = overrides
+                    _activeFestival.value = FestivalThemeEngine.resolveActiveFestival(overrides["site.festival_theme"])
+                    val cmsLogo = overrides["site.crest_logo"]?.takeIf { it.startsWith("http", true) }
+                    _crestLogoUrl.value = cmsLogo ?: crestDeferred.await() ?: _crestLogoUrl.value
+                }
             }
         }
     }
@@ -340,9 +496,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val created = repo.submitAdmissionInquiry(studentName, parentName, phone, applyingClass, prevSchool)
                 _inquirySuccess.value = created
-                notifyUser("Admission Inquiry Submitted", "Office team will contact $phone shortly.")
+                _pendingMutationCount.value = repo.pendingOfflineCount()
+                val msg = if (SupabaseConfig.isConfigured && !created.id.startsWith("loc-")) {
+                    "Office team will contact $phone shortly."
+                } else {
+                    "Saved safely on device & queued for school office sync."
+                }
+                notifyUser("Admission Inquiry Submitted", msg)
             } catch (e: Exception) {
-                notifyUser("Inquiry Failed", e.message ?: "Unable to connect to Supabase.", isError = true)
+                notifyUser(
+                    "Inquiry Saved Notice",
+                    if (SupabaseConfig.isBackendKeyIssue(e)) "Saved locally. Configure SUPABASE_ANON_KEY in Cloud Sync Secrets for cloud sync." else (e.message ?: "Unable to submit inquiry."),
+                    isError = true,
+                )
             } finally {
                 _inquiryBusy.value = false
             }
@@ -361,7 +527,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 _tcResult.value = repo.verifyPublicTc(lookupNo)
             } catch (e: Exception) {
-                notifyUser("Verification Failed", e.message ?: "Unable to verify with Supabase.", isError = true)
+                notifyUser(
+                    "Verification Unavailable",
+                    if (SupabaseConfig.isBackendKeyIssue(e)) "Live cloud verification requires SUPABASE_ANON_KEY in Cloud Sync Secrets." else (e.message ?: "Unable to verify."),
+                    isError = true,
+                )
             } finally {
                 _tcBusy.value = false
             }
@@ -383,10 +553,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val profile = repo.signIn(email, password)
                 _currentProfile.value = profile
                 _biometricLocked.value = false
+                if (com.example.utils.AppReviewAuth.isReviewProfile(profile)) {
+                    hydrateReviewSandboxIfEmpty()
+                }
+                if (profile.role == UserRole.DESIGNER) {
+                    _designerPublicStudioMode.value = true
+                    _designerToolbarOpen.value = true
+                } else {
+                    _designerPublicStudioMode.value = false
+                }
                 syncPortalData(quiet = true)
                 onSuccess()
             } catch (e: Exception) {
-                _loginError.value = e.message ?: "Sign in failed."
+                _loginError.value = if (SupabaseConfig.isBackendKeyIssue(e)) {
+                    "Live cloud login needs SUPABASE_ANON_KEY in Cloud Sync Secrets. You can sign in right now using Demo Account: demo@sarswati.com / Demo@1234."
+                } else {
+                    e.message ?: "Sign in failed."
+                }
             } finally {
                 _loginBusy.value = false
             }
@@ -400,6 +583,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             repo.signOut()
             _currentProfile.value = null
             _biometricLocked.value = false
+            _designerPublicStudioMode.value = false
+            _designerToolbarOpen.value = true
+            _requestedPortalView.value = null
             _students.value = emptyList()
             _attendance.value = emptyList()
             _homework.value = emptyList()
@@ -422,149 +608,182 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val sessionYear = activeSession.value.removePrefix("Session ").trim().ifBlank { "2026-27" }
             try {
                 if (online) {
-                    val flushed = runCatching { repo.flushPendingMutations() }.getOrDefault(0)
-                    if (flushed > 0) {
-                        notifyUser("Offline Changes Synced", "$flushed queued updates pushed to Supabase.")
+                    val flushSummary = runCatching { repo.flushOfflineQueueWithConflictCheck() }.getOrNull()
+                    if (flushSummary != null) {
+                        if (flushSummary.conflictsDetected.isNotEmpty()) {
+                            _syncConflicts.value = flushSummary.conflictsDetected
+                            _showOfflineQueueModal.value = true
+                            notifyUser(
+                                "Sync Conflict Detected",
+                                "${flushSummary.conflictsDetected.size} local write(s) need Local vs Remote review.",
+                                isError = true,
+                            )
+                        } else if (flushSummary.syncedCount > 0) {
+                            notifyUser("Offline Changes Synced", "${flushSummary.syncedCount} queued updates pushed to Supabase.")
+                        }
                     }
                 }
+                _queuedOperations.value = repo.getQueuedOperations()
+                _pendingMutationCount.value = _queuedOperations.value.size
                 coroutineScope {
-                    val stuJob = async { runCatching { repo.fetchStudents() }.getOrElse { _students.value } }
-                    val profJob = async { runCatching { repo.fetchProfiles() }.getOrElse { _profiles.value } }
-                    val attJob = async { runCatching { repo.fetchAttendance() }.getOrElse { _attendance.value } }
-                    val hwJob = async { runCatching { repo.fetchHomework() }.getOrElse { _homework.value } }
-                    val notJob = async { runCatching { repo.fetchNotices() }.getOrElse { _notices.value } }
-                    val mrkJob = async { runCatching { repo.fetchMarksForTerm(_selectedMarksTerm.value) }.getOrElse { _marksRows.value } }
-                    val sylJob = async { runCatching { repo.fetchSyllabusTopics() }.getOrElse { _syllabusTopics.value } }
-                    val ttJob = async { runCatching { repo.fetchTimetableSlots() }.getOrElse { _timetables.value } }
-                    val prxJob = async { runCatching { repo.fetchProxyAssignments() }.getOrElse { _proxies.value } }
-                    val evtJob = async { runCatching { repo.fetchEvents() }.getOrElse { _events.value } }
-                    val feeRecJob = async { runCatching { repo.fetchFeeRecords() }.getOrElse { _feeRecords.value } }
-                    val feeStrJob = async { runCatching { repo.fetchClassFeeStructures(sessionYear) }.getOrElse { _feeStructures.value } }
-                    val feeAccJob = async { runCatching { repo.fetchStudentFeeAccounts(sessionYear) }.getOrElse { _feeAccounts.value } }
-                    val feeTxJob = async { runCatching { repo.fetchFeeTransactions(sessionYear) }.getOrElse { _feeTransactions.value } }
-                    val lvJob = async { runCatching { repo.fetchLeaveApplications() }.getOrElse { _leaves.value } }
-                    val trJob = async { runCatching { repo.fetchTransportRoutes() }.getOrElse { _transportRoutes.value } }
+                    val stuJob = async {
+                        val list = runCatching { AcademicLogic.sortStudentsNumerically(repo.fetchStudents()) }.getOrElse { _students.value }
+                        _students.value = list
+                        list
+                    }
+                    launch { runCatching { _profiles.value = repo.fetchProfiles() } }
+                    launch { runCatching { _attendance.value = repo.fetchAttendance() } }
+                    launch { runCatching { _homework.value = repo.fetchHomework() } }
+                    launch { runCatching { _notices.value = repo.fetchNotices() } }
+                    launch { runCatching { _marksRows.value = repo.fetchMarksForTerm(_selectedMarksTerm.value) } }
+                    launch { runCatching { _syllabusTopics.value = repo.fetchSyllabusTopics() } }
+                    launch { runCatching { _timetables.value = repo.fetchTimetableSlots() } }
+                    launch { runCatching { _proxies.value = repo.fetchProxyAssignments() } }
+                    launch { runCatching { _events.value = repo.fetchEvents() } }
+                    val feeRecJob = async {
+                        val list = runCatching { repo.fetchFeeRecords() }.getOrElse { _feeRecords.value }
+                        _feeRecords.value = list
+                        list
+                    }
+                    launch { runCatching { _feeStructures.value = repo.fetchClassFeeStructures(sessionYear) } }
+                    launch { runCatching { _feeAccounts.value = repo.fetchStudentFeeAccounts(sessionYear) } }
+                    launch { runCatching { _feeTransactions.value = repo.fetchFeeTransactions(sessionYear) } }
+                    launch { runCatching { _leaves.value = repo.fetchLeaveApplications() } }
+                    launch { runCatching { _transportRoutes.value = repo.fetchTransportRoutes() } }
                     val notifJob = async { runCatching { repo.fetchNotifications() }.getOrElse { _notifications.value } }
-                    val sessJob = async { runCatching { repo.fetchAcademicSessions() }.getOrElse { _academicSessions.value } }
-                    val pprJob = async { runCatching { repo.fetchSavedPapers() }.getOrElse { _savedPapers.value } }
-                    val inqJob = async {
+                    launch { runCatching { _academicSessions.value = repo.fetchAcademicSessions() } }
+                    launch { runCatching { _savedPapers.value = repo.fetchSavedPapers() } }
+                    launch {
                         if (profile.role == UserRole.PRINCIPAL || profile.role == UserRole.DESIGNER) {
-                            runCatching { repo.fetchInquiries() }.getOrElse { _inquiries.value }
-                        } else emptyList()
+                            runCatching { _inquiries.value = repo.fetchInquiries() }
+                            runCatching { _archivedStudents.value = erpRepo.fetchArchivedStudents() }
+                        } else {
+                            _inquiries.value = emptyList()
+                            _archivedStudents.value = emptyList()
+                        }
                     }
-                    val galJob = async { runCatching { repo.fetchEventGalleryPublic().first }.getOrElse { _publicGallery.value } }
-                    val seatJob = async { runCatching { repo.fetchExamSeatingPlans() }.getOrElse { _seatingPlans.value } }
-                    val pubJob = async { runCatching { repo.fetchExamPublishSettings(sessionYear) }.getOrElse { _publishSettings.value } }
-                    val ldgJob = async { runCatching { repo.fetchTermLedger(sessionYear) }.getOrElse { _termLedger.value } }
-                    val schemeJob = async { runCatching { erpRepo.fetchClassExamSchemes(sessionYear) }.getOrElse { _classExamSchemes.value } }
-                    val evalJob = async { runCatching { erpRepo.fetchStudentEvaluationMeta(sessionYear) }.getOrElse { _studentEvalMeta.value } }
-                    val assignJob = async { runCatching { erpRepo.fetchTeacherSubjectAssignments() }.getOrElse { _teacherAssignments.value } }
-                    val examAuditJob = async { runCatching { erpRepo.fetchExamAuditLogs() }.getOrElse { _examAuditLogs.value } }
-                    val archJob = async {
-                        if (profile.role == UserRole.PRINCIPAL || profile.role == UserRole.DESIGNER) {
-                            runCatching { erpRepo.fetchArchivedStudents() }.getOrElse { _archivedStudents.value }
-                        } else emptyList()
+                    launch { runCatching { _publicGallery.value = repo.fetchEventGalleryPublic().first } }
+                    launch { runCatching { _seatingPlans.value = repo.fetchExamSeatingPlans() } }
+                    launch { runCatching { _publishSettings.value = repo.fetchExamPublishSettings(sessionYear) } }
+                    launch { runCatching { _termLedger.value = repo.fetchTermLedger(sessionYear) } }
+                    launch { runCatching { _classExamSchemes.value = erpRepo.fetchClassExamSchemes(sessionYear) } }
+                    launch { runCatching { _studentEvalMeta.value = erpRepo.fetchStudentEvaluationMeta(sessionYear) } }
+                    launch { runCatching { _teacherAssignments.value = erpRepo.fetchTeacherSubjectAssignments() } }
+                    launch { runCatching { _examAuditLogs.value = erpRepo.fetchExamAuditLogs() } }
+                    val cmsJob = async {
+                        val overrides = runCatching { erpRepo.fetchAllCmsOverrides(forceRefresh = true) }.getOrElse { _cmsOverrides.value }
+                        _cmsOverrides.value = overrides
+                        _activeFestival.value = FestivalThemeEngine.resolveActiveFestival(overrides["site.festival_theme"])
+                        overrides
                     }
-                    val cmsJob = async { runCatching { erpRepo.fetchAllCmsOverrides() }.getOrElse { _cmsOverrides.value } }
-                    val branchesJob = async { runCatching { erpRepo.loadBranches() }.getOrElse { _branches.value } }
-                    val salaryJob = async { runCatching { erpRepo.loadSalaryProfiles() }.getOrElse { _salaryProfiles.value } }
-                    val payrollJob = async { runCatching { erpRepo.loadPayrollLines() }.getOrElse { _payrollLines.value } }
+                    launch { runCatching { _branches.value = erpRepo.loadBranches() } }
+                    launch { runCatching { _salaryProfiles.value = erpRepo.loadSalaryProfiles() } }
+                    launch { runCatching { _payrollLines.value = erpRepo.loadPayrollLines() } }
                     val voucherJob = async { runCatching { erpRepo.loadManualVouchers() }.getOrElse { emptyList() } }
-                    val gwCfgJob = async { runCatching { erpRepo.loadGatewayConfig() }.getOrElse { _gatewayConfig.value } }
-                    val gwOrdJob = async { runCatching { erpRepo.loadGatewayOrders() }.getOrElse { _gatewayOrders.value } }
-                    val bioDevJob = async { runCatching { erpRepo.loadBiometricDevices() }.getOrElse { _biometricDevices.value } }
-                    val bioBindJob = async { runCatching { erpRepo.loadIdentityBindings() }.getOrElse { _identityBindings.value } }
-                    val bioPunchJob = async { runCatching { erpRepo.loadBiometricPunches() }.getOrElse { _biometricPunches.value } }
-                    val auditJob = async { runCatching { erpRepo.loadEnterpriseAuditLogs() }.getOrElse { _securityAuditLogs.value } }
+                    launch { runCatching { _gatewayConfig.value = erpRepo.loadGatewayConfig() } }
+                    launch { runCatching { _gatewayOrders.value = erpRepo.loadGatewayOrders() } }
+                    launch { runCatching { _biometricDevices.value = erpRepo.loadBiometricDevices() } }
+                    launch { runCatching { _identityBindings.value = erpRepo.loadIdentityBindings() } }
+                    launch { runCatching { _biometricPunches.value = erpRepo.loadBiometricPunches() } }
+                    launch { runCatching { _securityAuditLogs.value = erpRepo.loadEnterpriseAuditLogs() } }
+                    launch { runCatching { _customPages.value = erpRepo.fetchCustomPages() } }
+                    launch { runCatching { _importantDownloads.value = repo.fetchImportantDownloads() } }
+                    launch { runCatching { _topperAlumni.value = repo.fetchToppersAlumni() } }
+                    launch { runCatching { _ptmSlots.value = repo.fetchPtmSlots() } }
+                    launch { runCatching { _libraryBooks.value = repo.fetchLibraryBooks() } }
+                    launch { runCatching { _libraryLoans.value = repo.fetchLibraryLoans() } }
+                    launch { runCatching { _certificates.value = repo.fetchCertificates() } }
+                    launch { runCatching { _documentVerifications.value = repo.fetchDocumentVerifications() } }
+                    launch {
+                        if (profile.role == UserRole.PRINCIPAL || profile.role == UserRole.DESIGNER) {
+                            runCatching { _stateSnapshots.value = repo.fetchStateSnapshots() }
+                        }
+                    }
                     val crestJob = async { runCatching { repo.fetchSiteCrestLogo() }.getOrElse { _crestLogoUrl.value } }
 
-                    _students.value = AcademicLogic.sortStudentsNumerically(stuJob.await())
-                    _profiles.value = profJob.await()
-                    _attendance.value = attJob.await()
-                    _homework.value = hwJob.await()
-                    _notices.value = notJob.await()
-                    _marksRows.value = mrkJob.await()
-                    _syllabusTopics.value = sylJob.await()
-                    _timetables.value = ttJob.await()
-                    _proxies.value = prxJob.await()
-                    _events.value = evtJob.await()
-                    _feeRecords.value = feeRecJob.await()
-                    _feeStructures.value = feeStrJob.await()
-                    _feeAccounts.value = feeAccJob.await()
-                    _feeTransactions.value = feeTxJob.await()
-                    _leaves.value = lvJob.await()
-                    _transportRoutes.value = trJob.await()
-                    _academicSessions.value = sessJob.await()
-                    _savedPapers.value = pprJob.await()
-                    _inquiries.value = inqJob.await()
-                    _publicGallery.value = galJob.await()
-                    _seatingPlans.value = seatJob.await()
-                    _publishSettings.value = pubJob.await()
-                    _termLedger.value = ldgJob.await()
-                    _classExamSchemes.value = schemeJob.await()
-                    _studentEvalMeta.value = evalJob.await()
-                    _teacherAssignments.value = assignJob.await()
-                    _examAuditLogs.value = examAuditJob.await()
-                    _archivedStudents.value = archJob.await()
-                    val overrides = cmsJob.await()
-                    _cmsOverrides.value = overrides
-                    _activeFestival.value = FestivalThemeEngine.resolveActiveFestival(overrides["site.festival_theme"])
-                    val cmsLogo = overrides["site.crest_logo"]?.takeIf { it.startsWith("http", true) }
-                    _crestLogoUrl.value = cmsLogo ?: crestJob.await()
-                    _branches.value = branchesJob.await()
-                    _salaryProfiles.value = salaryJob.await()
-                    _payrollLines.value = payrollJob.await()
-                    val manualVouchers = voucherJob.await()
-                    val manualRefs = manualVouchers.map { it.referenceNo }.toSet()
-                    val feeAutoVouchers = _feeRecords.value.filter { it.paidAmount > 0 && it.receiptNo !in manualRefs }.map { f ->
-                        AccountingVoucher(
-                            id = "fee-rec-${f.id}",
-                            voucherNo = f.receiptNo,
-                            voucherDate = f.paymentDate.ifBlank { f.createdAt.take(10) },
-                            branchId = "branch-hq",
-                            voucherType = "Receipt",
-                            ledgerHead = "Tuition & Academic Fees (Exempt)",
-                            partyName = "${f.studentName} (${f.className})",
-                            hsnSacCode = "999293",
-                            taxableAmount = f.paidAmount.toDouble(),
-                            gstRate = 0,
-                            supplyType = "Intra-State",
-                            totalAmount = f.paidAmount.toDouble(),
-                            paymentMode = f.paymentMode,
-                            referenceNo = f.receiptNo,
-                            narration = "Fee collection for ${f.feeMonth} · Roll ${f.studentRollNo}",
-                            sourceSystem = "Fee Ledger",
-                            createdBy = "Treasury Sync",
-                            createdAt = f.createdAt,
-                        )
+                    launch {
+                        val overrides = cmsJob.await()
+                        val cmsLogo = overrides["site.crest_logo"]?.takeIf { it.startsWith("http", true) }
+                        _crestLogoUrl.value = cmsLogo ?: crestJob.await()
                     }
-                    _accountingVouchers.value = (manualVouchers + feeAutoVouchers).sortedByDescending { it.voucherDate }
-                    _gatewayConfig.value = gwCfgJob.await()
-                    _gatewayOrders.value = gwOrdJob.await()
-                    _biometricDevices.value = bioDevJob.await()
-                    _identityBindings.value = bioBindJob.await()
-                    _biometricPunches.value = bioPunchJob.await()
-                    _securityAuditLogs.value = auditJob.await()
-
-                    val linked = AcademicLogic.findLinkedStudent(_students.value, profile)
-                    val targeted = notifJob.await().filter {
-                        AcademicLogic.isNotificationTargetedToUser(it, profile, linked)
+                    launch {
+                        val feeRecs = feeRecJob.await()
+                        val manualVouchers = voucherJob.await()
+                        val manualRefs = manualVouchers.map { it.referenceNo }.toSet()
+                        val feeAutoVouchers = feeRecs.filter { it.paidAmount > 0 && it.receiptNo !in manualRefs }.map { f ->
+                            AccountingVoucher(
+                                id = "fee-rec-${f.id}",
+                                voucherNo = f.receiptNo,
+                                voucherDate = f.paymentDate.ifBlank { f.createdAt.take(10) },
+                                branchId = "branch-hq",
+                                voucherType = "Receipt",
+                                ledgerHead = "Tuition & Academic Fees (Exempt)",
+                                partyName = "${f.studentName} (${f.className})",
+                                hsnSacCode = "999293",
+                                taxableAmount = f.paidAmount.toDouble(),
+                                gstRate = 0,
+                                supplyType = "Intra-State",
+                                totalAmount = f.paidAmount.toDouble(),
+                                paymentMode = f.paymentMode,
+                                referenceNo = f.receiptNo,
+                                narration = "Fee collection for ${f.feeMonth} · Roll ${f.studentRollNo}",
+                                sourceSystem = "Fee Ledger",
+                                createdBy = "Treasury Sync",
+                                createdAt = f.createdAt,
+                            )
+                        }
+                        _accountingVouchers.value = (manualVouchers + feeAutoVouchers).sortedByDescending { it.voucherDate }
                     }
-                    _notifications.value = targeted
-                    dispatchNewSystemAlerts(targeted)
+                    launch {
+                        val latestStudents = stuJob.await()
+                        val linked = AcademicLogic.findLinkedStudent(latestStudents, profile)
+                        val targeted = notifJob.await().filter {
+                            AcademicLogic.isNotificationTargetedToUser(it, profile, linked)
+                        }
+                        _notifications.value = targeted
+                        dispatchNewSystemAlerts(targeted)
+                    }
                 }
 
+                if (com.example.utils.AppReviewAuth.isReviewProfile(profile)) {
+                    hydrateReviewSandboxIfEmpty()
+                }
                 _pendingMutationCount.value = repo.pendingOfflineCount()
                 val timeStr = SimpleDateFormat("hh:mm a", Locale.ENGLISH).format(Date())
-                _lastSyncLabel.value = if (online) "Synced $timeStr" else "Offline Cache"
+                _lastSyncLabel.value = when {
+                    com.example.utils.AppReviewAuth.isReviewProfile(profile) && !SupabaseConfig.isConfigured -> "Review Mode Ready"
+                    online -> "Synced $timeStr"
+                    else -> "Offline Cache"
+                }
                 if (online) sessionStore.updateLastSync(System.currentTimeMillis())
                 if (!quiet) notifyUser("Cloud Sync Complete", if (online) "All tables refreshed from Supabase." else "Showing offline Room cache.")
             } catch (e: Exception) {
+                if (com.example.utils.AppReviewAuth.isReviewProfile(profile)) {
+                    hydrateReviewSandboxIfEmpty()
+                    _lastSyncLabel.value = "Review Mode Ready"
+                }
                 if (!quiet) notifyUser("Sync Notice", e.message ?: "Using offline cache.", isError = true)
             } finally {
                 _isSyncing.value = false
             }
         }
+    }
+
+    private fun hydrateReviewSandboxIfEmpty() {
+        if (_profiles.value.isEmpty()) _profiles.value = com.example.utils.AppReviewAuth.sampleProfiles()
+        if (_students.value.isEmpty()) _students.value = AcademicLogic.sortStudentsNumerically(com.example.utils.AppReviewAuth.sampleStudents())
+        if (_attendance.value.isEmpty()) _attendance.value = com.example.utils.AppReviewAuth.sampleAttendance()
+        if (_homework.value.isEmpty()) _homework.value = com.example.utils.AppReviewAuth.sampleHomework()
+        if (_notices.value.isEmpty()) _notices.value = com.example.utils.AppReviewAuth.sampleNotices()
+        if (_marksRows.value.isEmpty()) _marksRows.value = com.example.utils.AppReviewAuth.sampleMarks()
+        if (_syllabusTopics.value.isEmpty()) _syllabusTopics.value = com.example.utils.AppReviewAuth.sampleSyllabus()
+        if (_timetables.value.isEmpty()) _timetables.value = com.example.utils.AppReviewAuth.sampleTimetables()
+        if (_events.value.isEmpty()) _events.value = com.example.utils.AppReviewAuth.sampleEvents()
+        if (_feeRecords.value.isEmpty()) _feeRecords.value = com.example.utils.AppReviewAuth.sampleFees()
+        if (_transportRoutes.value.isEmpty()) _transportRoutes.value = com.example.utils.AppReviewAuth.sampleTransportRoutes()
+        if (_leaves.value.isEmpty()) _leaves.value = com.example.utils.AppReviewAuth.sampleLeaves()
+        if (_notifications.value.isEmpty()) _notifications.value = com.example.utils.AppReviewAuth.sampleNotifications()
+        if (_academicSessions.value.isEmpty()) _academicSessions.value = com.example.utils.AppReviewAuth.sampleSessions()
     }
 
     private fun dispatchNewSystemAlerts(list: List<NotificationItem>) {
@@ -594,7 +813,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     "${rows.size} student(s) updated for $className-$section ($dateStr).",
                 )
             } catch (e: Exception) {
-                notifyUser("Save Failed", e.message ?: "Unable to save attendance.", isError = true)
+                if (com.example.utils.AppReviewAuth.isReviewProfile(_currentProfile.value)) {
+                    val existing = _attendance.value.filterNot { it.attendanceDate == dateStr && it.className == className && it.section == section }
+                    _attendance.value = rows + existing
+                    notifyUser("Attendance Saved (Review Mode)", "${rows.size} student(s) updated for $className-$section ($dateStr).")
+                } else {
+                    notifyUser("Save Failed", e.message ?: "Unable to save attendance.", isError = true)
+                }
             }
         }
     }
@@ -619,7 +844,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 syncPortalData(quiet = true)
                 notifyUser(if (synced) "Homework Assigned" else "Homework Queued Offline", "$subject · $className-$section")
             } catch (e: Exception) {
-                notifyUser("Failed to Assign Homework", e.message ?: "Error saving homework.", isError = true)
+                if (com.example.utils.AppReviewAuth.isReviewProfile(_currentProfile.value)) {
+                    val today = SimpleDateFormat("dd MMM yyyy", Locale.ENGLISH).format(Date())
+                    val item = HomeworkItem(
+                        id = "rev-hw-${System.currentTimeMillis()}",
+                        title = title.trim(),
+                        description = description.trim(),
+                        className = className,
+                        section = section,
+                        subject = subject,
+                        teacherName = teacherName,
+                        assignedDate = today,
+                        dueDate = dueDate.trim(),
+                    )
+                    _homework.value = listOf(item) + _homework.value
+                    notifyUser("Homework Assigned (Review Mode)", "$subject · $className-$section")
+                } else {
+                    notifyUser("Failed to Assign Homework", e.message ?: "Error saving homework.", isError = true)
+                }
             }
         }
     }
@@ -627,7 +869,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteHomework(id: String) {
         viewModelScope.launch {
             runCatching { repo.deleteHomework(id); syncPortalData(quiet = true) }
-                .onFailure { notifyUser("Delete Failed", it.message ?: "", isError = true) }
+                .onFailure {
+                    if (com.example.utils.AppReviewAuth.isReviewProfile(_currentProfile.value)) {
+                        _homework.value = _homework.value.filterNot { it.id == id }
+                    } else {
+                        notifyUser("Delete Failed", it.message ?: "", isError = true)
+                    }
+                }
         }
     }
 
@@ -639,7 +887,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 syncPortalData(quiet = true)
                 notifyUser(if (synced) "Notice Broadcasted" else "Notice Queued Offline", title)
             } catch (e: Exception) {
-                notifyUser("Notice Failed", e.message ?: "", isError = true)
+                if (com.example.utils.AppReviewAuth.isReviewProfile(_currentProfile.value)) {
+                    val today = SimpleDateFormat("dd MMM yyyy", Locale.ENGLISH).format(Date())
+                    val item = NoticeItem("rev-not-${System.currentTimeMillis()}", title.trim(), audience, today, priority, issuedBy)
+                    _notices.value = listOf(item) + _notices.value
+                    notifyUser("Notice Broadcasted (Review Mode)", title)
+                } else {
+                    notifyUser("Notice Failed", e.message ?: "", isError = true)
+                }
             }
         }
     }
@@ -647,6 +902,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteNotice(id: String) {
         viewModelScope.launch {
             runCatching { repo.deleteNotice(id); syncPortalData(quiet = true) }
+                .onFailure {
+                    if (com.example.utils.AppReviewAuth.isReviewProfile(_currentProfile.value)) {
+                        _notices.value = _notices.value.filterNot { it.id == id }
+                    }
+                }
         }
     }
 
@@ -679,7 +939,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 syncPortalData(quiet = true)
                 notifyUser("Student Enrolled", "$name ($className-$section) added to Supabase.")
             } catch (e: Exception) {
-                notifyUser("Enroll Failed", e.message ?: "", isError = true)
+                if (com.example.utils.AppReviewAuth.isReviewProfile(_currentProfile.value)) {
+                    val newStu = StudentRecord(
+                        id = "rev-stu-${System.currentTimeMillis()}",
+                        admissionNo = admissionNo.ifBlank { "SSVM-${System.currentTimeMillis() % 10000}" },
+                        rollNo = rollNo.trim(),
+                        name = name.trim(),
+                        className = className,
+                        section = section,
+                        guardianName = guardianName.trim(),
+                        mobile = mobile.trim(),
+                        house = house,
+                        address = address.trim(),
+                        fatherName = guardianName.trim(),
+                        academicSession = activeSession.value,
+                    )
+                    _students.value = AcademicLogic.sortStudentsNumerically(_students.value + newStu)
+                    notifyUser("Student Enrolled (Review Mode)", "$name ($className-$section) added.")
+                } else {
+                    notifyUser("Enroll Failed", e.message ?: "", isError = true)
+                }
             }
         }
     }
@@ -763,10 +1042,36 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun saveMarksBatch(rows: List<MarksEntryRow>, subject: String, term: String) {
+        val actor = _currentProfile.value
+        val existingForScope = _marksRows.value.filter { it.subject.equals(subject, true) && it.examTerm == term }
+        val beforeJson = serializeMarksEntryRowsJson(existingForScope)
+        val afterJson = serializeMarksEntryRowsJson(rows)
         viewModelScope.launch {
             try {
+                if (actor != null) {
+                    val snap = com.example.enterprise.SnapshotRollbackEngine.createSnapshot(
+                        operationType = com.example.enterprise.BulkSnapshotType.MARKS_BATCH_SAVE,
+                        targetTable = "exam_marks",
+                        summaryLabel = "$subject ($term) · ${rows.size} student(s)",
+                        actorName = actor.userName,
+                        actorEmail = actor.email,
+                        actorRole = actor.role.wireValue,
+                        affectedCount = rows.size,
+                        beforeStateJson = beforeJson,
+                        afterStateJson = afterJson,
+                    )
+                    _stateSnapshots.value = repo.saveStateSnapshot(snap)
+                }
                 val synced = repo.upsertExamMarks(rows, subject, term)
-                syncPortalData(quiet = true)
+                _queuedOperations.value = repo.getQueuedOperations()
+                _pendingMutationCount.value = _queuedOperations.value.size
+                // Update optimistic local list immediately for smooth offline UX
+                val updatedIds = rows.map { it.studentId }.toSet()
+                val preserved = _marksRows.value.filterNot {
+                    it.subject.equals(subject, true) && it.examTerm == term && it.studentId in updatedIds
+                }
+                _marksRows.value = preserved + rows
+                if (synced) syncPortalData(quiet = true)
                 notifyUser(if (synced) "Marks Saved" else "Marks Queued Offline", "$subject ($term) saved.")
             } catch (e: Exception) {
                 notifyUser("Save Marks Failed", e.message ?: "", isError = true)
@@ -847,12 +1152,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun collectFee(student: StudentRecord, months: String, amount: Int, mode: String, remarks: String, onReceipt: (FeeTransaction) -> Unit) {
         val sessionYear = activeSession.value.removePrefix("Session ").trim().ifBlank { "2026-27" }
-        val collector = _currentProfile.value?.userName ?: "Principal"
+        val actor = _currentProfile.value
+        val collector = actor?.userName ?: "Principal"
+        val beforeFeesJson = serializeFeeTransactionsJson(_feeTransactions.value.filter { it.studentId == student.id })
         viewModelScope.launch {
             try {
                 val tx = repo.collectFeePayment(student, sessionYear, months, amount, mode, remarks, collector)
+                _feeTransactions.value = listOf(tx) + _feeTransactions.value
+                _queuedOperations.value = repo.getQueuedOperations()
+                _pendingMutationCount.value = _queuedOperations.value.size
+                if (actor != null) {
+                    val afterFeesJson = serializeFeeTransactionsJson(listOf(tx) + _feeTransactions.value.filter { it.studentId == student.id })
+                    val snap = com.example.enterprise.SnapshotRollbackEngine.createSnapshot(
+                        operationType = com.example.enterprise.BulkSnapshotType.FEE_SYNC,
+                        targetTable = "fee_transactions",
+                        summaryLabel = "Fee Receipt ${tx.receiptNo} (${student.name} · ₹$amount)",
+                        actorName = actor.userName,
+                        actorEmail = actor.email,
+                        actorRole = actor.role.wireValue,
+                        affectedCount = 1,
+                        beforeStateJson = beforeFeesJson,
+                        afterStateJson = afterFeesJson,
+                    )
+                    _stateSnapshots.value = repo.saveStateSnapshot(snap)
+                }
+                val verRecord = com.example.enterprise.DocumentIntegrityEngine.sealFeeReceipt(tx)
+                repo.saveDocumentVerification(verRecord, collector)
+                _documentVerifications.value = listOf(verRecord) + _documentVerifications.value.filterNot { it.verificationCode == verRecord.verificationCode }
                 syncPortalData(quiet = true)
-                notifyUser("Fee Collected (${tx.receiptNo})", "${AcademicLogic.formatInr(amount)} received from ${student.name}")
+                notifyUser("Fee Collected (${tx.receiptNo})", "${AcademicLogic.formatInr(amount)} sealed (${verRecord.verificationCode})")
                 onReceipt(tx)
             } catch (e: Exception) {
                 notifyUser("Payment Failed", e.message ?: "", isError = true)
@@ -1003,12 +1331,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { runCatching { repo.markNotificationRead(id) } }
     }
 
-    fun sendAiMessage(text: String) {
+    fun sendHelpDeskMessage(text: String) {
         val trimmed = text.trim()
         if (trimmed.isBlank()) return
         val now = SimpleDateFormat("hh:mm a", Locale.ENGLISH).format(Date())
         val userMsg = ChatMessage(id = "u-${System.currentTimeMillis()}", sender = "user", text = trimmed, timestamp = now)
-        val replyText = AiSahayakEngine.answerQuery(
+        val replyText = SmartHelpDeskEngine.answerQuery(
             query = trimmed,
             role = _currentProfile.value?.role,
             profile = _currentProfile.value,
@@ -1020,7 +1348,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             events = _events.value,
         )
         val botMsg = ChatMessage(id = "a-${System.currentTimeMillis() + 1}", sender = "assistant", text = replyText, timestamp = now)
-        _aiMessages.value = _aiMessages.value + userMsg + botMsg
+        _helpDeskMessages.value = _helpDeskMessages.value + userMsg + botMsg
     }
 
     fun verifyPublicReportCard(sessionYear: String, className: String, rollNo: String) {
@@ -1045,15 +1373,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // =========================================================================
     fun saveCmsOverride(key: String, value: String, type: String = "text") {
         val actor = _currentProfile.value?.userName ?: "Designer"
+        val prevOverrides = _cmsOverrides.value
+        val prevFestival = _activeFestival.value
+        val prevCrest = _crestLogoUrl.value
+
+        // Immediate 0ms optimistic UI & theme switch
+        val next = prevOverrides.toMutableMap().apply { put(key, value) }
+        _cmsOverrides.value = next
+        if (key == "site.crest_logo" && value.startsWith("http", true)) _crestLogoUrl.value = value
+        if (key == "site.festival_theme") _activeFestival.value = FestivalThemeEngine.resolveActiveFestival(value)
+
         viewModelScope.launch {
             try {
                 erpRepo.upsertCmsOverride(key, value, type, actor)
-                val next = _cmsOverrides.value.toMutableMap().apply { put(key, value) }
-                _cmsOverrides.value = next
-                if (key == "site.crest_logo" && value.startsWith("http", true)) _crestLogoUrl.value = value
-                if (key == "site.festival_theme") _activeFestival.value = FestivalThemeEngine.resolveActiveFestival(value)
-                notifyUser("CMS Saved", "$key updated live.")
+                notifyUser(
+                    if (key == "site.festival_theme") "Festival Theme Applied" else "CMS Saved",
+                    if (key == "site.festival_theme") (_activeFestival.value?.festival?.label ?: "Standard Theme") else "$key updated live.",
+                )
             } catch (e: Exception) {
+                _cmsOverrides.value = prevOverrides
+                _activeFestival.value = prevFestival
+                _crestLogoUrl.value = prevCrest
                 notifyUser("CMS Save Failed", e.message ?: "", isError = true)
             }
         }
@@ -1090,6 +1430,69 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // =========================================================================
+    // DESIGNER STUDIO ROUTING & NO-CODE CUSTOM PAGES
+    // =========================================================================
+    fun toggleDesignerToolbar() {
+        _designerToolbarOpen.value = !_designerToolbarOpen.value
+    }
+
+    fun enterDesignerPublicStudio(openToolbar: Boolean = true) {
+        _designerPublicStudioMode.value = true
+        _designerToolbarOpen.value = openToolbar
+    }
+
+    fun exitDesignerPublicStudioToPortal(targetView: NavView = NavView.DASHBOARD) {
+        _requestedPortalView.value = targetView
+        _designerPublicStudioMode.value = false
+    }
+
+    fun consumeRequestedPortalView() {
+        _requestedPortalView.value = null
+    }
+
+    fun saveCustomPage(page: CustomPageRecord) {
+        val actor = _currentProfile.value ?: return
+        if (page.title.trim().isBlank()) {
+            notifyUser("Title Required", "Please provide a page title.", isError = true)
+            return
+        }
+        viewModelScope.launch {
+            try {
+                _customPages.value = erpRepo.upsertCustomPage(page, actor)
+                _securityAuditLogs.value = erpRepo.loadEnterpriseAuditLogs()
+                notifyUser("Page Saved", "#page/${com.example.utils.CustomPagesLogic.sanitizeSlug(page.slug.ifBlank { page.title })} updated live.")
+            } catch (e: Exception) {
+                notifyUser("Save Page Failed", e.message ?: "", isError = true)
+            }
+        }
+    }
+
+    fun deleteCustomPage(pageId: String) {
+        val actor = _currentProfile.value ?: return
+        viewModelScope.launch {
+            try {
+                _customPages.value = erpRepo.deleteCustomPage(pageId, actor)
+                _securityAuditLogs.value = erpRepo.loadEnterpriseAuditLogs()
+                notifyUser("Page Deleted", "Removed custom page from public navbar & routes.")
+            } catch (e: Exception) {
+                notifyUser("Delete Failed", e.message ?: "", isError = true)
+            }
+        }
+    }
+
+    fun uploadCustomPageMedia(fileName: String, bytes: ByteArray, mime: String, onUploaded: (String) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val url = erpRepo.uploadCustomPageMedia(fileName, bytes, mime)
+                notifyUser("Image Uploaded", "Inserted media URL from Supabase Storage.")
+                onUploaded(url)
+            } catch (e: Exception) {
+                notifyUser("Upload Failed", e.message ?: "", isError = true)
+            }
+        }
+    }
+
+    // =========================================================================
     // SECTION 17 EXAM ENGINE ACTIONS
     // =========================================================================
     fun saveExamScheme(scheme: ClassExamSchemeRecord) {
@@ -1108,12 +1511,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun saveTermLedgerBatch(rows: List<TermLedgerEntryRecord>, className: String, term: String, subjectName: String) {
         val actor = _currentProfile.value ?: return
+        val existingScope = _termLedger.value.filter { it.className == className && it.examTerm == term && it.subjectName.equals(subjectName, true) }
+        val beforeJson = serializeTermLedgerJson(existingScope)
+        val afterJson = serializeTermLedgerJson(rows)
         viewModelScope.launch {
             try {
-                erpRepo.upsertTermLedgerRows(rows, actor.userName)
+                val snap = com.example.enterprise.SnapshotRollbackEngine.createSnapshot(
+                    operationType = com.example.enterprise.BulkSnapshotType.TERM_LEDGER_BATCH,
+                    targetTable = "student_exam_ledger",
+                    summaryLabel = "Ledger $className · $subjectName ($term · ${rows.size} rows)",
+                    actorName = actor.userName,
+                    actorEmail = actor.email,
+                    actorRole = actor.role.wireValue,
+                    affectedCount = rows.size,
+                    beforeStateJson = beforeJson,
+                    afterStateJson = afterJson,
+                )
+                _stateSnapshots.value = repo.saveStateSnapshot(snap)
+                val synced = erpRepo.upsertTermLedgerRows(rows, actor.userName)
+                _queuedOperations.value = repo.getQueuedOperations()
+                _pendingMutationCount.value = _queuedOperations.value.size
                 erpRepo.appendExamAuditLog(actor.userName, actor.role.wireValue, "Saved $subjectName marks ($term) for ${rows.size} students", className)
-                syncPortalData(quiet = true)
-                notifyUser("Ledger Saved", "$subjectName ($term) synced to Supabase.")
+                if (synced) syncPortalData(quiet = true)
+                notifyUser(if (synced) "Ledger Saved" else "Ledger Queued Offline", "$subjectName ($term) ${if (synced) "synced to Supabase." else "queued safely offline."}")
             } catch (e: Exception) {
                 notifyUser("Ledger Save Failed", e.message ?: "", isError = true)
             }
@@ -1550,11 +1970,946 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    // =========================================================================
+    // IMPORTANT DOWNLOADS (PUBLIC READ/DOWNLOAD + PRINCIPAL/DESIGNER UPLOAD)
+    // =========================================================================
+    fun publishImportantDownload(
+        title: String,
+        category: String,
+        description: String,
+        targetClass: String,
+        pickedUri: android.net.Uri?,
+        onDone: () -> Unit = {},
+    ) {
+        val actor = _currentProfile.value
+        if (actor == null || !com.example.utils.ImportantDownloadsEngine.canManageDownloads(actor.role)) {
+            notifyUser("Restricted Action", "Only Admin (Principal) or Designer can upload documents.", isError = true)
+            return
+        }
+        if (pickedUri == null) {
+            notifyUser("Choose a File", "Select a PDF, Doc, Sheet, or Image file first.", isError = true)
+            return
+        }
+        viewModelScope.launch {
+            _downloadUploadBusy.value = true
+            try {
+                val appContext = getApplication<Application>()
+                val picked = com.example.utils.DocumentFileHelper.readPickedDocument(appContext, pickedUri)
+                val check = com.example.utils.ImportantDownloadsEngine.validateDownloadUpload(
+                    title = title,
+                    category = category,
+                    fileName = picked.fileName,
+                    mimeType = picked.mimeType,
+                    sizeBytes = picked.bytes.size.toLong(),
+                )
+                if (!check.isValid) {
+                    notifyUser("Invalid Document", check.error ?: "Check file details.", isError = true)
+                    return@launch
+                }
+                val savedFile = com.example.utils.DocumentFileHelper.saveBytesToDocuments(
+                    context = appContext,
+                    fileName = "${System.currentTimeMillis()}_${check.normalizedFileName}",
+                    bytes = picked.bytes,
+                )
+                val (updated, syncedRemote) = repo.publishImportantDownload(
+                    actor = actor,
+                    title = title,
+                    category = category,
+                    description = description,
+                    targetClass = targetClass,
+                    fileName = check.normalizedFileName,
+                    mimeType = check.resolvedMimeType,
+                    bytes = picked.bytes,
+                    localFilePath = savedFile.absolutePath,
+                )
+                _importantDownloads.value = updated
+                notifyUser(
+                    if (syncedRemote) "Document Published Live" else "Document Saved Locally",
+                    if (syncedRemote) "${title.trim()} is now live for all students & visitors."
+                    else "${title.trim()} saved on device. Add SUPABASE_ANON_KEY in Cloud Sync Secrets for cloud sync.",
+                )
+                onDone()
+            } catch (e: Exception) {
+                notifyUser("Upload Failed", e.message ?: "Could not publish file.", isError = true)
+            } finally {
+                _downloadUploadBusy.value = false
+            }
+        }
+    }
+
+    fun deleteImportantDownload(record: ImportantDownloadRecord) {
+        val actor = _currentProfile.value
+        if (actor == null || !com.example.utils.ImportantDownloadsEngine.canManageDownloads(actor.role)) {
+            notifyUser("Restricted Action", "Only Admin (Principal) or Designer can delete documents.", isError = true)
+            return
+        }
+        viewModelScope.launch {
+            try {
+                _importantDownloads.value = repo.deleteImportantDownload(actor, record)
+                notifyUser("Document Removed", record.title)
+            } catch (e: Exception) {
+                notifyUser("Delete Failed", e.message ?: "Could not delete file.", isError = true)
+            }
+        }
+    }
+
+    fun openOrDownloadDocument(record: ImportantDownloadRecord) {
+        viewModelScope.launch {
+            _busyDownloadId.value = record.id
+            try {
+                val appContext = getApplication<Application>()
+                val file = resolveLocalDocumentFile(appContext, record)
+                val opened = com.example.utils.DocumentFileHelper.openFile(appContext, file, record.mimeType)
+                if (!opened) {
+                    notifyUser("File Saved", "Saved ${file.name} in app documents.")
+                }
+            } catch (e: Exception) {
+                notifyUser("Download Failed", e.message ?: "Unable to open document.", isError = true)
+            } finally {
+                _busyDownloadId.value = null
+            }
+        }
+    }
+
+    fun shareImportantDownload(record: ImportantDownloadRecord) {
+        viewModelScope.launch {
+            _busyDownloadId.value = record.id
+            try {
+                val appContext = getApplication<Application>()
+                val file = resolveLocalDocumentFile(appContext, record)
+                val shared = com.example.utils.DocumentFileHelper.shareFile(
+                    context = appContext,
+                    file = file,
+                    mimeType = record.mimeType,
+                    title = record.title,
+                )
+                if (!shared) {
+                    notifyUser("Share Unavailable", "No compatible share app found on device.", isError = true)
+                }
+            } catch (e: Exception) {
+                notifyUser("Share Failed", e.message ?: "Unable to share document.", isError = true)
+            } finally {
+                _busyDownloadId.value = null
+            }
+        }
+    }
+
+    private suspend fun resolveLocalDocumentFile(
+        context: Context,
+        record: ImportantDownloadRecord,
+    ): java.io.File {
+        record.localFilePath?.let { path ->
+            val f = java.io.File(path)
+            if (f.exists() && f.length() > 0L) return f
+        }
+        val docsDir = java.io.File(context.filesDir, "documents").apply { if (!exists()) mkdirs() }
+        val safeName = com.example.utils.ImportantDownloadsEngine.sanitizeFileName(record.fileName)
+        val cachedByName = java.io.File(docsDir, safeName)
+        if (cachedByName.exists() && cachedByName.length() > 0L) return cachedByName
+
+        val remoteBytes = repo.downloadRemoteDocumentBytes(record)
+        val bytesToSave = remoteBytes ?: com.example.utils.ImportantDownloadsEngine.buildStarterPdfBytes(record)
+        val saved = com.example.utils.DocumentFileHelper.saveBytesToDocuments(
+            context = context,
+            fileName = safeName,
+            bytes = bytesToSave,
+        )
+        _importantDownloads.value = _importantDownloads.value.map {
+            if (it.id == record.id) it.copy(localFilePath = saved.absolutePath, fileSizeBytes = saved.length()) else it
+        }
+        return saved
+    }
+
     private fun hasInternetConnection(): Boolean {
         val cm = getApplication<Application>().getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
             ?: return false
         val network = cm.activeNetwork ?: return false
         val caps = cm.getNetworkCapabilities(network) ?: return false
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
+    // =========================================================================
+    // TOPPERS & ALUMNI, PTM BOOKING, SMART LIBRARY, CERTIFICATES HUB ACTIONS
+    // =========================================================================
+    fun saveTopperAlumni(
+        studentName: String,
+        category: String,
+        classOrBatch: String,
+        scoreOrAchievement: String,
+        quote: String,
+        house: String,
+    ) {
+        val actor = _currentProfile.value ?: return
+        val err = com.example.utils.CampusExtensionsEngine.validateTopperInput(studentName, classOrBatch, scoreOrAchievement)
+        if (err != null) {
+            notifyUser("Check Entry", err, isError = true)
+            return
+        }
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val record = TopperAlumniRecord(
+            id = "top-${System.currentTimeMillis()}",
+            studentName = studentName.trim(),
+            category = category,
+            classOrBatch = classOrBatch.trim(),
+            scoreOrAchievement = scoreOrAchievement.trim(),
+            quote = quote.trim(),
+            house = house,
+            isFeatured = true,
+            createdAt = today,
+        )
+        val next = listOf(record) + _topperAlumni.value
+        _topperAlumni.value = next
+        viewModelScope.launch {
+            repo.saveToppersAlumni(next, actor.userName)
+            notifyUser("Added to Wall of Fame", "${record.studentName} published.")
+        }
+    }
+
+    fun deleteTopperAlumni(id: String) {
+        val actor = _currentProfile.value ?: return
+        val next = _topperAlumni.value.filterNot { it.id == id }
+        _topperAlumni.value = next
+        viewModelScope.launch {
+            repo.saveToppersAlumni(next, actor.userName)
+            notifyUser("Entry Removed", "Updated Topper & Alumni Wall.")
+        }
+    }
+
+    fun createPtmSlot(ptmDate: String, timeSlot: String, className: String, teacherName: String) {
+        val actor = _currentProfile.value ?: return
+        if (ptmDate.isBlank() || timeSlot.isBlank() || teacherName.isBlank()) {
+            notifyUser("Missing Details", "Enter date, time slot, and teacher name.", isError = true)
+            return
+        }
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val newSlot = PtmSlotRecord(
+            id = "ptm-${System.currentTimeMillis()}",
+            ptmDate = ptmDate.trim(),
+            timeSlot = timeSlot.trim(),
+            className = className.trim(),
+            teacherName = teacherName.trim(),
+            teacherEmail = actor.email,
+            status = "Available",
+            createdAt = today,
+        )
+        val next = listOf(newSlot) + _ptmSlots.value
+        _ptmSlots.value = next
+        viewModelScope.launch {
+            repo.savePtmSlots(next, actor.userName)
+            notifyUser("PTM Slot Published", "${newSlot.className} · ${newSlot.timeSlot}")
+        }
+    }
+
+    fun bookPtmSlot(slotId: String, studentName: String, parentName: String, topic: String) {
+        val actor = _currentProfile.value ?: return
+        val res = com.example.utils.CampusExtensionsEngine.bookPtmSlot(
+            slots = _ptmSlots.value,
+            slotId = slotId,
+            studentName = studentName,
+            parentName = parentName,
+            studentEmail = actor.email,
+            topic = topic,
+        )
+        res.onSuccess { updated ->
+            _ptmSlots.value = updated
+            val booked = updated.firstOrNull { it.id == slotId }
+            viewModelScope.launch {
+                repo.savePtmSlots(updated, actor.userName)
+                notifyUser("PTM Slot Confirmed", "Token ${booked?.tokenCode ?: ""} · ${booked?.timeSlot ?: ""}")
+            }
+        }.onFailure { err ->
+            notifyUser("Booking Failed", err.message ?: "Unable to book slot.", isError = true)
+        }
+    }
+
+    fun cancelPtmSlot(slotId: String) {
+        val actor = _currentProfile.value ?: return
+        val next = com.example.utils.CampusExtensionsEngine.cancelPtmSlot(_ptmSlots.value, slotId)
+        _ptmSlots.value = next
+        viewModelScope.launch {
+            repo.savePtmSlots(next, actor.userName)
+            notifyUser("PTM Slot Released", "Slot is available again.")
+        }
+    }
+
+    fun completePtmSlot(slotId: String, teacherNotes: String) {
+        val actor = _currentProfile.value ?: return
+        val next = com.example.utils.CampusExtensionsEngine.completePtmSlot(_ptmSlots.value, slotId, teacherNotes)
+        _ptmSlots.value = next
+        viewModelScope.launch {
+            repo.savePtmSlots(next, actor.userName)
+            notifyUser("PTM Meeting Completed", "Parent feedback note saved.")
+        }
+    }
+
+    fun addLibraryBook(
+        accessionNo: String,
+        title: String,
+        author: String,
+        category: String,
+        shelfCode: String,
+        totalCopies: Int,
+    ) {
+        val actor = _currentProfile.value ?: return
+        if (title.isBlank() || author.isBlank()) {
+            notifyUser("Book Details Required", "Enter book title and author.", isError = true)
+            return
+        }
+        val copies = totalCopies.coerceIn(1, 500)
+        val book = LibraryBookRecord(
+            id = "lib-${System.currentTimeMillis()}",
+            accessionNo = accessionNo.trim().ifBlank { "LIB-${(1010..9999).random()}" },
+            title = title.trim(),
+            author = author.trim(),
+            category = category,
+            shelfCode = shelfCode.trim().ifBlank { "Rack A-1" },
+            totalCopies = copies,
+            availableCopies = copies,
+        )
+        val next = listOf(book) + _libraryBooks.value
+        _libraryBooks.value = next
+        viewModelScope.launch {
+            repo.saveLibraryBooks(next, actor.userName)
+            notifyUser("Book Added to Catalog", "${book.title} ($copies copies)")
+        }
+    }
+
+    fun issueLibraryBook(bookId: String, student: StudentRecord, remarks: String) {
+        val actor = _currentProfile.value ?: return
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val res = com.example.utils.CampusExtensionsEngine.issueBook(
+            books = _libraryBooks.value,
+            loans = _libraryLoans.value,
+            bookId = bookId,
+            student = student,
+            issuedDate = today,
+            remarks = remarks,
+        )
+        res.onSuccess { (nextBooks, nextLoans) ->
+            _libraryBooks.value = nextBooks
+            _libraryLoans.value = nextLoans
+            viewModelScope.launch {
+                repo.saveLibraryBooks(nextBooks, actor.userName)
+                repo.saveLibraryLoans(nextLoans, actor.userName)
+                notifyUser("Book Issued", "Issued to ${student.name} (14-day return due).")
+            }
+        }.onFailure { err ->
+            notifyUser("Cannot Issue Book", err.message ?: "Issue failed.", isError = true)
+        }
+    }
+
+    fun returnLibraryBook(loanId: String) {
+        val actor = _currentProfile.value ?: return
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val res = com.example.utils.CampusExtensionsEngine.returnBook(
+            books = _libraryBooks.value,
+            loans = _libraryLoans.value,
+            loanId = loanId,
+            returnedDate = today,
+        )
+        res.onSuccess { (nextBooks, nextLoans) ->
+            _libraryBooks.value = nextBooks
+            _libraryLoans.value = nextLoans
+            viewModelScope.launch {
+                repo.saveLibraryBooks(nextBooks, actor.userName)
+                repo.saveLibraryLoans(nextLoans, actor.userName)
+                notifyUser("Book Returned", "Library stock updated.")
+            }
+        }.onFailure { err ->
+            notifyUser("Return Failed", err.message ?: "Unable to mark return.", isError = true)
+        }
+    }
+
+    fun issueOrRequestCertificate(
+        student: StudentRecord,
+        certificateType: String,
+        purpose: String,
+    ) {
+        val actor = _currentProfile.value ?: return
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val isStaff = actor.role == UserRole.PRINCIPAL || actor.role == UserRole.TEACHER || actor.role == UserRole.DESIGNER
+        val serial = com.example.utils.CampusExtensionsEngine.generateCertificateSerial(_certificates.value.size)
+        val record = CertificateIssueRecord(
+            id = "cert-${System.currentTimeMillis()}",
+            serialNumber = serial,
+            certificateType = certificateType,
+            studentId = student.id,
+            studentName = student.name,
+            admissionNo = student.admissionNo,
+            rollNo = student.rollNo,
+            className = "${student.className}-${student.section}",
+            fatherOrGuardianName = student.fatherName.ifBlank { student.guardianName },
+            sessionYear = activeSession.value,
+            purpose = purpose.trim().ifBlank { "Academic & Scholarship Verification" },
+            status = if (isStaff) "Issued" else "Requested",
+            issuedBy = if (isStaff) "${actor.userName} (${actor.shortLabel})" else "Pending Principal Approval",
+            issuedDate = today,
+        )
+        val next = listOf(record) + _certificates.value
+        _certificates.value = next
+        viewModelScope.launch {
+            repo.saveCertificates(next, actor.userName)
+            notifyUser(
+                if (isStaff) "Certificate Issued" else "Certificate Request Sent",
+                "${record.certificateType} · ${record.serialNumber}",
+            )
+        }
+    }
+
+    fun approveCertificateRequest(certId: String) {
+        val actor = _currentProfile.value ?: return
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val next = _certificates.value.map {
+            if (it.id == certId) {
+                it.copy(
+                    status = "Issued",
+                    issuedBy = "${actor.userName} (${actor.shortLabel})",
+                    issuedDate = today,
+                )
+            } else it
+        }
+        _certificates.value = next
+        viewModelScope.launch {
+            repo.saveCertificates(next, actor.userName)
+            notifyUser("Certificate Approved & Issued", "Ready for PDF download.")
+        }
+    }
+
+    fun openOrShareCertificatePdf(record: CertificateIssueRecord, share: Boolean = false) {
+        viewModelScope.launch {
+            _busyCertificateId.value = record.id
+            try {
+                val appContext = getApplication<Application>()
+                val pdfBytes = com.example.utils.CampusExtensionsEngine.buildCertificatePdfBytes(record)
+                val fileName = "${record.serialNumber}_${record.studentName.replace(" ", "_")}.pdf"
+                val savedFile = com.example.utils.DocumentFileHelper.saveBytesToDocuments(
+                    context = appContext,
+                    fileName = fileName,
+                    bytes = pdfBytes,
+                )
+                if (share) {
+                    val shared = com.example.utils.DocumentFileHelper.shareFile(
+                        context = appContext,
+                        file = savedFile,
+                        mimeType = "application/pdf",
+                        title = "${record.certificateType} (${record.serialNumber})",
+                    )
+                    if (!shared) notifyUser("Share Unavailable", "No compatible share app found.", isError = true)
+                } else {
+                    val opened = com.example.utils.DocumentFileHelper.openFile(
+                        context = appContext,
+                        file = savedFile,
+                        mimeType = "application/pdf",
+                    )
+                    if (!opened) notifyUser("Certificate PDF Saved", "Saved ${savedFile.name} in Documents.")
+                }
+            } catch (e: Exception) {
+                notifyUser("Certificate Export Failed", e.message ?: "Unable to export PDF.", isError = true)
+            } finally {
+                _busyCertificateId.value = null
+            }
+        }
+    }
+
+    // =========================================================================
+    // ENTERPRISE CORE ENGINE ACTIONS (SYNC QUEUE, SOLVER, INTEGRITY, OMR, ROLLBACK)
+    // =========================================================================
+    override fun onCleared() {
+        connectivityMonitor.stop()
+        super.onCleared()
+    }
+
+    fun setOfflineQueueModalVisible(visible: Boolean) {
+        _showOfflineQueueModal.value = visible
+        if (visible) {
+            viewModelScope.launch {
+                _queuedOperations.value = repo.getQueuedOperations()
+                _pendingMutationCount.value = _queuedOperations.value.size
+            }
+        }
+    }
+
+    fun autoReplayOfflineQueue(showNotification: Boolean = true) {
+        viewModelScope.launch {
+            if (!connectivityMonitor.isCurrentlyOnline()) return@launch
+            _isSyncing.value = true
+            try {
+                val summary = repo.flushOfflineQueueWithConflictCheck()
+                _queuedOperations.value = repo.getQueuedOperations()
+                _pendingMutationCount.value = summary.remainingCount
+                if (summary.conflictsDetected.isNotEmpty()) {
+                    _syncConflicts.value = summary.conflictsDetected
+                    _showOfflineQueueModal.value = true
+                    if (showNotification) {
+                        notifyUser(
+                            "Sync Conflict Review Required",
+                            "${summary.conflictsDetected.size} remote row(s) had newer updates.",
+                            isError = true,
+                        )
+                    }
+                } else if (summary.syncedCount > 0) {
+                    if (showNotification) {
+                        notifyUser("Auto-Replay Complete", "${summary.syncedCount} offline write(s) synced.")
+                    }
+                    if (_currentProfile.value != null) syncPortalData(quiet = true)
+                }
+            } finally {
+                _isSyncing.value = false
+            }
+        }
+    }
+
+    fun resolveSyncConflict(
+        conflict: com.example.enterprise.SyncConflictRecord,
+        choice: com.example.enterprise.ConflictResolutionChoice,
+    ) {
+        viewModelScope.launch {
+            try {
+                repo.resolveOfflineConflict(conflict, choice)
+                _syncConflicts.value = _syncConflicts.value.filterNot { it.operationId == conflict.operationId }
+                _queuedOperations.value = repo.getQueuedOperations()
+                _pendingMutationCount.value = _queuedOperations.value.size
+                notifyUser(
+                    "Conflict Resolved",
+                    if (choice == com.example.enterprise.ConflictResolutionChoice.KEEP_LOCAL) {
+                        "Local edit pushed over remote row."
+                    } else {
+                        "Remote server version preserved."
+                    },
+                )
+                if (_currentProfile.value != null) syncPortalData(quiet = true)
+            } catch (e: Exception) {
+                notifyUser("Resolution Failed", e.message ?: "Unable to resolve conflict.", isError = true)
+            }
+        }
+    }
+
+    fun runAutoTimetableSolver(
+        selectedClasses: List<String> = com.example.enterprise.TimetableSolverEngine.SOLVER_CLASSES,
+        periodsPerDay: Int = 6,
+    ) {
+        val actor = _currentProfile.value ?: return
+        viewModelScope.launch {
+            _isSyncing.value = true
+            try {
+                val roster = com.example.enterprise.TimetableSolverEngine.defaultFacultyRoster(_profiles.value)
+                val report = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    com.example.enterprise.TimetableSolverEngine.solveTimetable(
+                        classes = selectedClasses,
+                        periodsPerDay = periodsPerDay,
+                        teachers = roster,
+                    )
+                }
+                _lastSolverReport.value = report
+                // Merge solved classes with any untouched classes
+                val untouched = _timetables.value.filterNot { it.className in selectedClasses }
+                val combined = report.slots + untouched
+                _timetables.value = combined
+                repo.replaceTimetableSlots(report.slots)
+                notifyUser(
+                    "Auto-Solved ${report.totalClassesSolved} Classes",
+                    "${report.totalSlotsPlaced} periods · ${report.morningCorePct}% morning core · ${report.hardViolations} conflicts",
+                )
+            } catch (e: Exception) {
+                notifyUser("Solver Error", e.message ?: "Unable to solve timetable.", isError = true)
+            } finally {
+                _isSyncing.value = false
+            }
+        }
+    }
+
+    fun autoRebalanceProxyForAbsentTeacher(
+        absentTeacherName: String,
+        dayOfWeek: String,
+        proxyDate: String,
+    ): com.example.enterprise.ProxyRebalancePlan {
+        val roster = com.example.enterprise.TimetableSolverEngine.defaultFacultyRoster(_profiles.value)
+        val plan = com.example.enterprise.TimetableSolverEngine.rebalanceProxyForAbsentTeacher(
+            absentTeacherName = absentTeacherName,
+            dayOfWeek = dayOfWeek,
+            proxyDate = proxyDate,
+            allSlots = _timetables.value,
+            teachers = roster,
+        )
+        if (plan.assignments.isNotEmpty()) {
+            _proxies.value = plan.assignments + _proxies.value
+            viewModelScope.launch {
+                plan.assignments.forEach { px ->
+                    runCatching {
+                        repo.createProxyAssignment(
+                            proxyDate = px.proxyDate,
+                            className = px.className,
+                            periodNumber = px.periodNumber,
+                            subject = px.subject,
+                            absentTeacher = px.absentTeacherName,
+                            substituteTeacher = px.substituteTeacherName,
+                        )
+                    }
+                }
+                notifyUser(
+                    "Auto-Rebalance Complete",
+                    "${plan.assignments.size} proxy period(s) assigned for $absentTeacherName.",
+                )
+            }
+        } else {
+            notifyUser("No Periods Found", "No scheduled periods matched $absentTeacherName on $dayOfWeek.", isError = true)
+        }
+        return plan
+    }
+
+    fun sealReportCardVerification(
+        student: StudentRecord,
+        marks: List<MarksEntryRow>,
+        examTerm: String,
+    ): com.example.enterprise.DocumentVerificationRecord {
+        val sessionYear = activeSession.value.removePrefix("Session ").trim().ifBlank { "2026-27" }
+        val actorName = _currentProfile.value?.userName ?: "Principal"
+        val rec = com.example.enterprise.DocumentIntegrityEngine.sealReportCard(student, marks, examTerm, sessionYear)
+        _documentVerifications.value = listOf(rec) + _documentVerifications.value.filterNot { it.verificationCode == rec.verificationCode }
+        viewModelScope.launch { repo.saveDocumentVerification(rec, actorName) }
+        return rec
+    }
+
+    fun sealFeeReceiptVerification(tx: FeeTransaction): com.example.enterprise.DocumentVerificationRecord {
+        val actorName = _currentProfile.value?.userName ?: "Accounts"
+        val rec = com.example.enterprise.DocumentIntegrityEngine.sealFeeReceipt(tx)
+        _documentVerifications.value = listOf(rec) + _documentVerifications.value.filterNot { it.verificationCode == rec.verificationCode }
+        viewModelScope.launch { repo.saveDocumentVerification(rec, actorName) }
+        return rec
+    }
+
+    fun sealAndExportCertificatePdf(record: CertificateIssueRecord, share: Boolean = false) {
+        val actorName = _currentProfile.value?.userName ?: "Principal"
+        val ver = com.example.enterprise.DocumentIntegrityEngine.sealCertificate(record)
+        _documentVerifications.value = listOf(ver) + _documentVerifications.value.filterNot { it.verificationCode == ver.verificationCode }
+        viewModelScope.launch {
+            _busyCertificateId.value = record.id
+            try {
+                repo.saveDocumentVerification(ver, actorName)
+                val appContext = getApplication<Application>()
+                val pdfBytes = com.example.utils.CampusExtensionsEngine.buildCertificatePdfBytes(record, ver)
+                val fileName = "${record.serialNumber}_${record.studentName.replace(" ", "_")}.pdf"
+                val savedFile = com.example.utils.DocumentFileHelper.saveBytesToDocuments(appContext, fileName, pdfBytes)
+                if (share) {
+                    com.example.utils.DocumentFileHelper.shareFile(appContext, savedFile, "application/pdf", "${record.certificateType} (${ver.verificationCode})")
+                } else {
+                    val opened = com.example.utils.DocumentFileHelper.openFile(appContext, savedFile, "application/pdf")
+                    if (!opened) notifyUser("Sealed PDF Saved (${ver.verificationCode})", "Saved ${savedFile.name}")
+                }
+            } catch (e: Exception) {
+                notifyUser("Certificate Export Failed", e.message ?: "Unable to export PDF.", isError = true)
+            } finally {
+                _busyCertificateId.value = null
+            }
+        }
+    }
+
+    fun handleIncomingDeepLink(rawUri: String) {
+        val code = com.example.enterprise.DocumentIntegrityEngine.extractVerifyCode(rawUri)
+        if (!code.isNullOrBlank()) {
+            _pendingVerifyCodeFromLink.value = code
+            verifyPublicDocumentCode(code)
+        }
+    }
+
+    fun consumePendingVerifyCode() {
+        _pendingVerifyCodeFromLink.value = null
+    }
+
+    fun verifyPublicDocumentCode(rawCodeOrUrl: String) {
+        val clean = rawCodeOrUrl.trim()
+        if (clean.isBlank()) {
+            notifyUser("Enter Verification Code", "Paste or enter a document code like SAR-RC-...", isError = true)
+            return
+        }
+        viewModelScope.launch {
+            _docVerifyBusy.value = true
+            try {
+                _docVerifyOutcome.value = repo.verifyDocumentByCode(clean)
+            } catch (e: Exception) {
+                notifyUser("Verification Error", e.message ?: "Unable to check document integrity.", isError = true)
+            } finally {
+                _docVerifyBusy.value = false
+            }
+        }
+    }
+
+    fun exportOmrScoreToMarksGrid(
+        student: StudentRecord,
+        subject: String,
+        examTerm: String,
+        obtainedMarks: Double,
+        maxMarks: Int,
+    ) {
+        val row = MarksEntryRow(
+            studentId = student.id,
+            rollNo = student.rollNo,
+            studentName = student.name,
+            className = student.className,
+            section = student.section,
+            subject = subject,
+            examTerm = examTerm,
+            theoryMarks = obtainedMarks,
+            practicalMarks = 0.0,
+            maxTheory = maxMarks.coerceAtLeast(1),
+            maxPractical = 0,
+            remarks = "OMR Auto-Graded",
+        )
+        saveMarksBatch(listOf(row), subject, examTerm)
+        notifyUser("OMR Score Exported", "${student.name}: ${obtainedMarks.toInt()}/$maxMarks exported to Marks Entry ($subject).")
+    }
+
+    fun promoteClassStudents(fromClass: String, toClass: String) {
+        val actor = _currentProfile.value ?: return
+        if (actor.role != UserRole.PRINCIPAL && actor.role != UserRole.DESIGNER) {
+            notifyUser("Principal Access Required", "Only Principal can run bulk promotion.", isError = true)
+            return
+        }
+        val affected = _students.value.filter { it.className == fromClass }
+        if (affected.isEmpty()) {
+            notifyUser("No Students Found", "No active students in $fromClass.", isError = true)
+            return
+        }
+        val beforeJson = serializeStudentsSnapshotJson(affected)
+        val promotedList = affected.map { it.copy(className = toClass) }
+        val afterJson = serializeStudentsSnapshotJson(promotedList)
+        viewModelScope.launch {
+            val snap = com.example.enterprise.SnapshotRollbackEngine.createSnapshot(
+                operationType = com.example.enterprise.BulkSnapshotType.CLASS_PROMOTION,
+                targetTable = "students",
+                summaryLabel = "Promoted ${affected.size} student(s): $fromClass → $toClass",
+                actorName = actor.userName,
+                actorEmail = actor.email,
+                actorRole = actor.role.wireValue,
+                affectedCount = affected.size,
+                beforeStateJson = beforeJson,
+                afterStateJson = afterJson,
+            )
+            _stateSnapshots.value = repo.saveStateSnapshot(snap)
+            _students.value = _students.value.map { if (it.className == fromClass) it.copy(className = toClass) else it }
+            repo.promoteStudentsToNextClass(affected.map { it.id }, toClass)
+            notifyUser("Class Promoted", "${affected.size} student(s) moved from $fromClass to $toClass (Snapshot saved).")
+        }
+    }
+
+    fun batchArchiveStudents(studentIds: List<String>, label: String = "Batch Archive") {
+        val actor = _currentProfile.value ?: return
+        if (actor.role != UserRole.PRINCIPAL && actor.role != UserRole.DESIGNER) {
+            notifyUser("Principal Access Required", "Only Principal can run batch archive.", isError = true)
+            return
+        }
+        val idSet = studentIds.toSet()
+        val affected = _students.value.filter { it.id in idSet }
+        if (affected.isEmpty()) return
+        val beforeJson = serializeStudentsSnapshotJson(affected)
+        val afterJson = serializeStudentsSnapshotJson(affected.map { it.copy(status = "Archived") })
+        viewModelScope.launch {
+            val snap = com.example.enterprise.SnapshotRollbackEngine.createSnapshot(
+                operationType = com.example.enterprise.BulkSnapshotType.BATCH_DELETE,
+                targetTable = "students",
+                summaryLabel = "$label · ${affected.size} student(s)",
+                actorName = actor.userName,
+                actorEmail = actor.email,
+                actorRole = actor.role.wireValue,
+                affectedCount = affected.size,
+                beforeStateJson = beforeJson,
+                afterStateJson = afterJson,
+            )
+            _stateSnapshots.value = repo.saveStateSnapshot(snap)
+            _students.value = _students.value.filterNot { it.id in idSet }
+            _archivedStudents.value = affected.map { it.copy(status = "Archived") } + _archivedStudents.value
+            repo.batchSoftArchiveStudents(studentIds)
+            notifyUser("Batch Archived", "${affected.size} student(s) archived with Time-Travel rollback snapshot.")
+        }
+    }
+
+    fun restoreStateSnapshot(snapshotId: String) {
+        val actor = _currentProfile.value ?: return
+        if (actor.role != UserRole.PRINCIPAL && actor.role != UserRole.DESIGNER) {
+            notifyUser("Principal Only", "Time-Travel Rollback is restricted to Principal.", isError = true)
+            return
+        }
+        val snap = _stateSnapshots.value.firstOrNull { it.snapshotId == snapshotId } ?: return
+        viewModelScope.launch {
+            try {
+                val restoredRows = com.example.enterprise.CanonicalJson.parseArrayOfObjects(snap.beforeStateJson)
+                when (snap.operationType) {
+                    com.example.enterprise.BulkSnapshotType.MARKS_BATCH_SAVE.name -> {
+                        val restored = restoredRows.mapNotNull { m ->
+                            val sid = m["student_id"]?.toString() ?: return@mapNotNull null
+                            MarksEntryRow(
+                                studentId = sid,
+                                rollNo = m["roll_no"]?.toString().orEmpty(),
+                                studentName = m["student_name"]?.toString().orEmpty(),
+                                className = m["class_name"]?.toString().orEmpty(),
+                                section = m["section"]?.toString().orEmpty().ifBlank { "A" },
+                                subject = m["subject"]?.toString().orEmpty(),
+                                examTerm = m["exam_term"]?.toString().orEmpty(),
+                                theoryMarks = (m["theory_marks"] as? Number)?.toDouble() ?: 0.0,
+                                practicalMarks = (m["practical_marks"] as? Number)?.toDouble() ?: 0.0,
+                            )
+                        }
+                        if (restored.isNotEmpty()) {
+                            val subj = restored.first().subject
+                            val term = restored.first().examTerm
+                            repo.upsertExamMarks(restored, subj, term)
+                            val ids = restored.map { it.studentId }.toSet()
+                            _marksRows.value = _marksRows.value.filterNot {
+                                it.subject.equals(subj, true) && it.examTerm == term && it.studentId in ids
+                            } + restored
+                        } else {
+                            // Snapshot captured empty before_state: remove records introduced in after_state
+                            val afterRows = com.example.enterprise.CanonicalJson.parseArrayOfObjects(snap.afterStateJson)
+                            val toRemove = afterRows.mapNotNull { m ->
+                                val sid = m["student_id"]?.toString() ?: return@mapNotNull null
+                                Triple(sid, m["subject"]?.toString().orEmpty(), m["exam_term"]?.toString().orEmpty())
+                            }.toSet()
+                            _marksRows.value = _marksRows.value.filterNot {
+                                Triple(it.studentId, it.subject, it.examTerm) in toRemove
+                            }
+                        }
+                    }
+                    com.example.enterprise.BulkSnapshotType.TERM_LEDGER_BATCH.name -> {
+                        val restored = restoredRows.mapNotNull { m ->
+                            TermLedgerEntryRecord(
+                                sessionYear = m["session_year"]?.toString().orEmpty(),
+                                className = m["class_name"]?.toString().orEmpty(),
+                                section = m["section"]?.toString().orEmpty().ifBlank { "A" },
+                                examTerm = m["exam_term"]?.toString().orEmpty(),
+                                studentRollNo = m["student_roll_no"]?.toString().orEmpty(),
+                                studentName = m["student_name"]?.toString().orEmpty(),
+                                subjectName = m["subject_name"]?.toString().orEmpty(),
+                                writtenMarks = (m["written_marks"] as? Number)?.toDouble() ?: 0.0,
+                                oralMarks = (m["oral_marks"] as? Number)?.toDouble() ?: 0.0,
+                                practicalMarks = (m["practical_marks"] as? Number)?.toDouble() ?: 0.0,
+                                graceMarks = (m["grace_marks"] as? Number)?.toDouble() ?: 0.0,
+                                totalMarks = (m["total_marks"] as? Number)?.toDouble() ?: 0.0,
+                            )
+                        }
+                        if (restored.isNotEmpty()) {
+                            erpRepo.upsertTermLedgerRows(restored, actor.userName)
+                            _termLedger.value = _termLedger.value.filterNot { t ->
+                                restored.any { r ->
+                                    r.className == t.className && r.examTerm == t.examTerm &&
+                                        r.studentRollNo == t.studentRollNo && r.subjectName == t.subjectName
+                                }
+                            } + restored
+                        }
+                    }
+                    com.example.enterprise.BulkSnapshotType.CLASS_PROMOTION.name -> {
+                        restoredRows.groupBy { it["class_name"]?.toString().orEmpty() }.forEach { (origClass, list) ->
+                            val ids = list.mapNotNull { it["id"]?.toString() }
+                            if (origClass.isNotBlank() && ids.isNotEmpty()) {
+                                repo.promoteStudentsToNextClass(ids, origClass)
+                                val idSet = ids.toSet()
+                                _students.value = _students.value.map { s ->
+                                    if (s.id in idSet) s.copy(className = origClass) else s
+                                }
+                            }
+                        }
+                    }
+                    com.example.enterprise.BulkSnapshotType.BATCH_DELETE.name -> {
+                        val ids = restoredRows.mapNotNull { it["id"]?.toString() }
+                        ids.forEach { id ->
+                            runCatching {
+                                repo.updateStudent(
+                                    id,
+                                    JSONObject().apply {
+                                        put("status", "Active")
+                                        put("deleted_at", JSONObject.NULL)
+                                    },
+                                )
+                            }
+                        }
+                        val restoredIds = ids.toSet()
+                        val recovered = _archivedStudents.value.filter { it.id in restoredIds }.map { it.copy(status = "Active", deletedAt = null) }
+                        _archivedStudents.value = _archivedStudents.value.filterNot { it.id in restoredIds }
+                        _students.value = AcademicLogic.sortStudentsNumerically(_students.value + recovered)
+                    }
+                    com.example.enterprise.BulkSnapshotType.FEE_SYNC.name -> {
+                        val prevReceiptIds = restoredRows.mapNotNull { it["receipt_no"]?.toString() }.toSet()
+                        val afterRows = com.example.enterprise.CanonicalJson.parseArrayOfObjects(snap.afterStateJson)
+                        val addedReceipts = afterRows.mapNotNull { it["receipt_no"]?.toString() }.filterNot { it in prevReceiptIds }.toSet()
+                        _feeTransactions.value = _feeTransactions.value.filterNot { it.receiptNo in addedReceipts }
+                    }
+                }
+                val nowIso = com.example.enterprise.OfflineSyncEngine.formatIsoTimestamp()
+                val markedSnap = snap.copy(restoredAtIso = nowIso)
+                _stateSnapshots.value = repo.saveStateSnapshot(markedSnap)
+                notifyUser("State Restored (1-Click Rollback)", "Reverted ${snap.summaryLabel}.")
+            } catch (e: Exception) {
+                notifyUser("Rollback Failed", e.message ?: "Unable to restore snapshot.", isError = true)
+            }
+        }
+    }
+
+    private fun serializeMarksEntryRowsJson(rows: List<MarksEntryRow>): String {
+        val list = rows.map { r ->
+            linkedMapOf<String, Any?>(
+                "id" to "${r.studentId}_${r.subject}_${r.examTerm}",
+                "student_id" to r.studentId,
+                "roll_no" to r.rollNo,
+                "student_name" to r.studentName,
+                "class_name" to r.className,
+                "section" to r.section,
+                "subject" to r.subject,
+                "exam_term" to r.examTerm,
+                "theory_marks" to r.theoryMarks,
+                "practical_marks" to r.practicalMarks,
+            )
+        }
+        return com.example.enterprise.CanonicalJson.canonicalize(list)
+    }
+
+    private fun serializeTermLedgerJson(rows: List<TermLedgerEntryRecord>): String {
+        val list = rows.map { r ->
+            linkedMapOf<String, Any?>(
+                "id" to "${r.sessionYear}_${r.className}_${r.studentRollNo}_${r.subjectName}",
+                "session_year" to r.sessionYear,
+                "class_name" to r.className,
+                "section" to r.section,
+                "exam_term" to r.examTerm,
+                "student_roll_no" to r.studentRollNo,
+                "student_name" to r.studentName,
+                "subject_name" to r.subjectName,
+                "written_marks" to r.writtenMarks,
+                "oral_marks" to r.oralMarks,
+                "practical_marks" to r.practicalMarks,
+                "grace_marks" to r.graceMarks,
+                "total_marks" to r.totalMarks,
+            )
+        }
+        return com.example.enterprise.CanonicalJson.canonicalize(list)
+    }
+
+    private fun serializeFeeTransactionsJson(rows: List<FeeTransaction>): String {
+        val list = rows.map { t ->
+            linkedMapOf<String, Any?>(
+                "id" to t.receiptNo,
+                "receipt_no" to t.receiptNo,
+                "student_id" to t.studentId,
+                "student_name" to t.studentName,
+                "class_name" to t.className,
+                "amount_paid" to t.amountPaid,
+                "payment_mode" to t.paymentMode,
+                "fee_months" to t.feeMonths,
+            )
+        }
+        return com.example.enterprise.CanonicalJson.canonicalize(list)
+    }
+
+    private fun serializeStudentsSnapshotJson(rows: List<StudentRecord>): String {
+        val list = rows.map { s ->
+            linkedMapOf<String, Any?>(
+                "id" to s.id,
+                "admission_no" to s.admissionNo,
+                "roll_no" to s.rollNo,
+                "name" to s.name,
+                "class_name" to s.className,
+                "section" to s.section,
+                "status" to s.status,
+            )
+        }
+        return com.example.enterprise.CanonicalJson.canonicalize(list)
     }
 }

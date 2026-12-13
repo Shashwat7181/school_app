@@ -34,13 +34,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.SchoolConstants
-import com.example.ui.components.SaraswatiCrestImage
-import com.example.ui.theme.CrestBackdrop
-import com.example.ui.theme.IndigoDeep
-import com.example.ui.theme.IndigoMidnight
+import com.example.ui.components.RotatingCrestRing
 import com.example.ui.theme.LocalSaraswatiColors
-import com.example.ui.theme.SaffronAmber
-import com.example.ui.theme.SaffronBright
 import kotlinx.coroutines.launch
 
 private data class OnboardingSlide(
@@ -100,13 +95,7 @@ fun OnboardingScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SaraswatiCrestImage(
-                        contentDescription = SchoolConstants.SCHOOL_NAME,
-                        modifier = Modifier
-                            .size(42.dp)
-                            .clip(CircleShape)
-                            .background(CrestBackdrop),
-                    )
+                    RotatingCrestRing(size = 44.dp)
                     Column {
                         Text("SARASWATI", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
                         Text(SchoolConstants.SHORT_NAME, style = MaterialTheme.typography.bodySmall, color = ext.mutedText)
@@ -154,12 +143,12 @@ fun OnboardingScreen(
                                 .fillMaxSize()
                                 .background(
                                     Brush.verticalGradient(
-                                        listOf(Color.Transparent, IndigoMidnight.copy(alpha = 0.85f))
+                                        listOf(Color.Transparent, ext.heroStart.copy(alpha = 0.85f))
                                     )
                                 ),
                         )
                         Surface(
-                            color = SaffronBright,
+                            color = ext.saffron,
                             shape = RoundedCornerShape(999.dp),
                             modifier = Modifier
                                 .align(Alignment.BottomStart)
@@ -170,10 +159,10 @@ fun OnboardingScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                Icon(slide.icon, contentDescription = null, tint = IndigoMidnight, modifier = Modifier.size(16.dp))
+                                Icon(slide.icon, contentDescription = null, tint = ext.heroStart, modifier = Modifier.size(16.dp))
                                 Text(
                                     slide.badge,
-                                    color = IndigoMidnight,
+                                    color = ext.heroStart,
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
                                 )
@@ -218,7 +207,7 @@ fun OnboardingScreen(
                             label = "dotWidth",
                         )
                         val color by animateColorAsState(
-                            targetValue = if (selected) IndigoDeep else ext.cardBorder,
+                            targetValue = if (selected) ext.deepIndigo else ext.cardBorder,
                             label = "dotColor",
                         )
                         Box(
@@ -239,7 +228,7 @@ fun OnboardingScreen(
                             onFinish()
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = IndigoDeep, contentColor = Color.White),
+                    colors = ButtonDefaults.buttonColors(containerColor = ext.deepIndigo, contentColor = Color.White),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .height(50.dp)

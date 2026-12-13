@@ -1,3 +1,7 @@
+/*
+ * SARASWATI Smart School OS
+ * Developed & Authored by Shashwat Mishra
+ */
 package com.example.ui.features
 
 import androidx.compose.foundation.background
@@ -10,7 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -27,12 +31,12 @@ import com.example.ui.theme.IndigoDeep
 import com.example.ui.theme.IndigoMidnight
 import com.example.ui.theme.LocalSaraswatiColors
 import com.example.ui.theme.SaffronGold
-import com.example.utils.AiSahayakEngine
+import com.example.utils.SmartHelpDeskEngine
 
 @Composable
-fun AiSahayakScreen(viewModel: MainViewModel, profile: RoleProfile) {
-    val messages by viewModel.aiMessages.collectAsStateWithLifecycle()
-    val prompts = remember(profile.role) { AiSahayakEngine.getQuickPrompts(profile.role) }
+fun SmartHelpDeskScreen(viewModel: MainViewModel, profile: RoleProfile) {
+    val messages by viewModel.helpDeskMessages.collectAsStateWithLifecycle()
+    val topics = remember(profile.role) { SmartHelpDeskEngine.getQuickTopics(profile.role) }
     var input by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
 
@@ -50,11 +54,11 @@ fun AiSahayakScreen(viewModel: MainViewModel, profile: RoleProfile) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = SaffronGold)
+            Icon(Icons.Default.SupportAgent, contentDescription = null, tint = SaffronGold)
             Column {
-                Text("SARASWATI AI Sahayak", style = MaterialTheme.typography.titleMedium, color = Color.White)
+                Text("SARASWATI Smart Help Desk", style = MaterialTheme.typography.titleMedium, color = Color.White)
                 Text(
-                    "Instant bilingual insights from live Supabase data (${profile.shortLabel})",
+                    "Instant bilingual school queries from live campus records (${profile.shortLabel})",
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.White.copy(alpha = 0.8f),
                 )
@@ -62,8 +66,8 @@ fun AiSahayakScreen(viewModel: MainViewModel, profile: RoleProfile) {
         }
 
         Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            prompts.forEach { p ->
-                SuggestionChip(onClick = { viewModel.sendAiMessage(p) }, label = { Text(p) })
+            topics.forEach { t ->
+                SuggestionChip(onClick = { viewModel.sendHelpDeskMessage(t) }, label = { Text(t) })
             }
         }
 
@@ -102,16 +106,16 @@ fun AiSahayakScreen(viewModel: MainViewModel, profile: RoleProfile) {
                 onValueChange = { input = it },
                 placeholder = { Text("Ask anything about school data...") },
                 singleLine = true,
-                modifier = Modifier.weight(1f).testTag("ai_screen_input"),
+                modifier = Modifier.weight(1f).testTag("help_desk_screen_input"),
             )
             FilledIconButton(
                 onClick = {
                     if (input.isNotBlank()) {
-                        viewModel.sendAiMessage(input)
+                        viewModel.sendHelpDeskMessage(input)
                         input = ""
                     }
                 },
-                modifier = Modifier.size(50.dp).testTag("ai_screen_send"),
+                modifier = Modifier.size(50.dp).testTag("help_desk_screen_send"),
             ) {
                 Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send")
             }

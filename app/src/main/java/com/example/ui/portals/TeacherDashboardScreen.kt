@@ -1,13 +1,17 @@
 package com.example.ui.portals
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.filled.*
@@ -18,6 +22,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -35,6 +41,7 @@ fun TeacherDashboardScreen(
 ) {
     val cs = MaterialTheme.colorScheme
     val ext = LocalSaraswatiColors.current
+    val activeFest = LocalActiveFestival.current
 
     val students by viewModel.students.collectAsStateWithLifecycle()
     val homework by viewModel.homework.collectAsStateWithLifecycle()
@@ -62,33 +69,124 @@ fun TeacherDashboardScreen(
         // Header Banner matching TeacherDashboard.tsx
         item {
             BouncyEntrance {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(MaterialTheme.shapes.large)
-                        .background(Brush.linearGradient(listOf(IndigoMidnight, IndigoDeep))),
+                Surface(
+                    shape = MaterialTheme.shapes.large,
+                    color = Color.Transparent,
+                    border = BorderStroke(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.28f), ext.saffron.copy(alpha = 0.55f)))),
+                    shadowElevation = 6.dp,
                 ) {
-                    Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        StatusBadge(
-                            if (profile.assignedClass != null) "Academic & Classroom Overview · ${profile.assignedClass}" else "Faculty / Acharya Workspace",
-                            BadgeTone.SAFFRON,
-                        )
-                        Text("Namaste, ${profile.userName}", style = MaterialTheme.typography.headlineSmall, color = Color.White, fontWeight = FontWeight.Bold)
-                        Text(profile.departmentOrClass, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f))
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            AssistChip(
-                                onClick = { onNavigate(NavView.ATTENDANCE) },
-                                label = { Text("Take Attendance") },
-                                colors = AssistChipDefaults.assistChipColors(containerColor = SaffronBright, labelColor = IndigoMidnight),
-                            )
-                            AssistChip(
-                                onClick = { onNavigate(NavView.MARKS) },
-                                label = { Text("Marks Register") },
-                                colors = AssistChipDefaults.assistChipColors(containerColor = Color.White.copy(alpha = 0.14f), labelColor = Color.White),
-                            )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(MaterialTheme.shapes.large)
+                            .background(Brush.linearGradient(listOf(ext.heroStart, ext.heroEnd)))
+                            .shimmerSheen(maxAlpha = 0.09f, durationMillis = 4200),
+                    ) {
+                        FestivalAmbientCanvas(festivalResult = activeFest, modifier = Modifier.matchParentSize())
+                        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                StatusBadge(
+                                    if (profile.assignedClass != null) "Classroom · ${profile.assignedClass}" else "Acharya Workspace",
+                                    BadgeTone.SAFFRON,
+                                )
+                                RotatingCrestRing(size = 42.dp, ringColor = ext.saffron)
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text("Namaste, ${profile.userName}", style = MaterialTheme.typography.headlineSmall, color = Color.White, fontWeight = FontWeight.ExtraBold)
+                                Text(profile.departmentOrClass, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.82f))
+                            }
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                HeroGlassPill(
+                                    label = "Take Attendance",
+                                    icon = Icons.Default.FactCheck,
+                                    isPrimary = true,
+                                    onClick = { onNavigate(NavView.ATTENDANCE) },
+                                )
+                                HeroGlassPill(
+                                    label = "10x Tools",
+                                    icon = Icons.Default.Bolt,
+                                    onClick = { onNavigate(NavView.SMART_HUB) },
+                                )
+                                HeroGlassPill(
+                                    label = "Marks Register",
+                                    icon = Icons.Default.WorkspacePremium,
+                                    onClick = { onNavigate(NavView.MARKS) },
+                                )
+                                HeroGlassPill(
+                                    label = "Class BI",
+                                    icon = Icons.Default.Insights,
+                                    onClick = { onNavigate(NavView.ANALYTICS) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 1-Tap Class Actions Hub for Acharya / Teachers
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SectionHeader("1-Tap Class Actions", "Quick tools for daily teaching")
+                val rows = listOf(
+                    listOf(
+                        Triple("Attendance", Icons.Default.FactCheck) { onNavigate(NavView.ATTENDANCE) },
+                        Triple("Homework", Icons.AutoMirrored.Filled.Assignment) { onNavigate(NavView.HOMEWORK) },
+                        Triple("Enter Marks", Icons.Default.WorkspacePremium) { onNavigate(NavView.MARKS) },
+                    ),
+                    listOf(
+                        Triple("Paper Studio", Icons.Default.Description) { onNavigate(NavView.PAPER_STUDIO) },
+                        Triple("Syllabus", Icons.Default.MenuBook) { onNavigate(NavView.SYLLABUS) },
+                        Triple("Timetable", Icons.Default.Schedule) { onNavigate(NavView.TIMETABLE) },
+                    ),
+                    listOf(
+                        Triple("PTM Slots", Icons.Default.EventAvailable) { onNavigate(NavView.PTM_BOOKING) },
+                        Triple("Library", Icons.Default.LocalLibrary) { onNavigate(NavView.LIBRARY) },
+                        Triple("Certificates", Icons.Default.Verified) { onNavigate(NavView.CERTIFICATES) },
+                    ),
+                )
+                rows.forEach { rowItems ->
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        rowItems.forEach { (label, icon, onClickAction) ->
+                            GlassmorphicCard(
+                                accentColor = cs.primary,
+                                cornerRadius = 16.dp,
+                                onClick = onClickAction,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("teacher_quick_${label.lowercase().replace(" ", "_")}"),
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 11.dp, horizontal = 6.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                Brush.linearGradient(
+                                                    listOf(cs.primary.copy(alpha = 0.22f), ext.saffron.copy(alpha = 0.16f)),
+                                                ),
+                                            ),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(icon, contentDescription = label, tint = cs.primary, modifier = Modifier.size(18.dp))
+                                    }
+                                    Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                }
+                            }
                         }
                     }
                 }
@@ -97,46 +195,43 @@ fun TeacherDashboardScreen(
 
         // Daily Morning Assembly Spotlight Banner
         item {
-            BouncyEntrance(delayMillis = 40) {
-                MorningAssemblyBannerCard()
-            }
+            MorningAssemblyBannerCard()
         }
 
-        // SARASWATI AI Paper Studio Spotlight matching TeacherDashboard.tsx
+        // SARASWATI Question Paper Studio Spotlight
         item {
-            BouncyEntrance(delayMillis = 60) {
-                Surface(
-                    shape = MaterialTheme.shapes.large,
-                    color = Color.Transparent,
-                    modifier = Modifier.clickable { onNavigate(NavView.PAPER_STUDIO) },
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = Color.Transparent,
+                modifier = Modifier.clickable { onNavigate(NavView.PAPER_STUDIO) },
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(MaterialTheme.shapes.large)
+                        .background(Brush.horizontalGradient(listOf(ext.heroStart, ext.heroEnd, cs.primary)))
+                        .shimmerSheen(maxAlpha = 0.11f, durationMillis = 3600),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(MaterialTheme.shapes.large)
-                            .background(Brush.horizontalGradient(listOf(Color(0xFF1E1B4B), IndigoDeep, IndigoPrimary)))
-                            .padding(16.dp),
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = SaffronBright)
-                                Text("SARASWATI AI QUESTION PAPER STUDIO", style = MaterialTheme.typography.labelMedium, color = SaffronBright, fontWeight = FontWeight.Bold)
+                    FestivalAmbientCanvas(festivalResult = activeFest, modifier = Modifier.matchParentSize())
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(activeFest?.let { festivalAccentVector(it.festival.motif) } ?: Icons.Default.Description, contentDescription = null, tint = ext.saffron)
+                            Text("SARASWATI QUESTION PAPER STUDIO", style = MaterialTheme.typography.labelMedium, color = ext.saffron, fontWeight = FontWeight.Bold)
+                        }
+                        Text("Create CBSE Bilingual Question Papers & Homework Sheets in Seconds", style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.Bold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = { onNavigate(NavView.PAPER_STUDIO) },
+                                colors = ButtonDefaults.buttonColors(containerColor = ext.saffron, contentColor = ext.heroStart),
+                            ) {
+                                Text("Launch Paper Studio", fontWeight = FontWeight.Bold)
                             }
-                            Text("Create CBSE Bilingual Question Papers & Homework Sheets in Seconds", style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.Bold)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(
-                                    onClick = { onNavigate(NavView.PAPER_STUDIO) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = SaffronBright, contentColor = IndigoMidnight),
-                                ) {
-                                    Text("Launch Paper Studio", fontWeight = FontWeight.Bold)
-                                }
-                                OutlinedButton(
-                                    onClick = { onNavigate(NavView.HOMEWORK) },
-                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.4f)),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                                ) {
-                                    Text("Post Homework")
-                                }
+                            OutlinedButton(
+                                onClick = { onNavigate(NavView.HOMEWORK) },
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.4f)),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                            ) {
+                                Text("Post Homework")
                             }
                         }
                     }

@@ -1,7 +1,13 @@
+/*
+ * SARASWATI Smart School OS
+ * Developed & Authored by Shashwat Mishra
+ */
 package com.example.data
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -21,21 +27,30 @@ data class AuthResponse(
     val metadataRole: String?,
 )
 
-class SupabaseException(message: String, val code: Int = 0) : IOException(message)
+open class SupabaseException(message: String, val code: Int = 0) : IOException(message)
+
+class SupabaseKeyMissingException(
+    message: String = "Supabase backend is not configured. Add SUPABASE_ANON_KEY in Cloud Sync Secrets.",
+) : SupabaseException(message, 401)
 
 class SupabaseApi(private val sessionStore: SessionStore) {
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
+    private val fastDispatcher = Dispatcher().apply {
+        maxRequests = 64
+        maxRequestsPerHost = 24
+    }
     private val client = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(25, TimeUnit.SECONDS)
-        .writeTimeout(25, TimeUnit.SECONDS)
+        .dispatcher(fastDispatcher)
+        .connectionPool(ConnectionPool(20, 5, TimeUnit.MINUTES))
+        .retryOnConnectionFailure(true)
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .writeTimeout(15, TimeUnit.SECONDS)
         .build()
 
     private fun requireConfigured() {
         if (!SupabaseConfig.isConfigured) {
-            throw SupabaseException(
-                "Supabase backend is not configured. Add SUPABASE_ANON_KEY in AI Studio Secrets."
-            )
+            throw SupabaseKeyMissingException()
         }
     }
 
@@ -301,8 +316,39 @@ class SupabaseApi(private val sessionStore: SessionStore) {
         }
     }
 
+    suspend fun downloadBytes(url: String): ByteArray = withContext(Dispatchers.IO) {
+        val builder = Request.Builder().url(url).get()
+        if (url.startsWith(SupabaseConfig.url, ignoreCase = true) && SupabaseConfig.isConfigured) {
+            val token = activeBearerToken()
+            builder.header("apikey", SupabaseConfig.anonKey)
+            builder.header("Authorization", "Bearer $token")
+        }
+        client.newCall(builder.build()).execute().use { resp ->
+            if (!resp.isSuccessful) {
+                throw SupabaseException("Download failed (${resp.code})", resp.code)
+            }
+            resp.body?.bytes() ?: throw IOException("Empty file response")
+        }
+    }
+
+    suspend fun deleteStorageObject(objectPath: String) = withContext(Dispatchers.IO) {
+        if (!SupabaseConfig.isConfigured || objectPath.isBlank()) return@withContext
+        val cleanPath = objectPath.trimStart('/')
+        val token = activeBearerToken()
+        val req = Request.Builder()
+            .url("${SupabaseConfig.url}/storage/v1/object/${SupabaseConfig.bucket}/$cleanPath")
+            .header("apikey", SupabaseConfig.anonKey)
+            .header("Authorization", "Bearer $token")
+            .delete()
+            .build()
+        runCatching { client.newCall(req).execute().close() }
+    }
+
     private suspend fun activeBearerToken(): String {
         val state = sessionStore.currentAuth()
+        if (state.accessToken == com.example.utils.AppReviewAuth.REVIEW_SANDBOX_MARKER) {
+            return SupabaseConfig.anonKey
+        }
         return state.accessToken.ifBlank { SupabaseConfig.anonKey }
     }
 

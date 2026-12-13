@@ -79,6 +79,7 @@ object ExportManager {
         marks: List<MarksEntryRow>,
         examTerm: String,
         session: String,
+        verification: com.example.enterprise.DocumentVerificationRecord? = null,
     ) {
         val doc = PdfDocument()
         val pageInfo = PdfDocument.PageInfo.Builder(595, 842, 1).create()
@@ -148,6 +149,10 @@ object ExportManager {
             c.drawText("Grand Aggregate: ${agg.total.toInt()} / ${agg.maxTotal.toInt()}   (${agg.percentage}% · Grade ${agg.grade} · ${agg.status})", 32f, y, boldPaint)
         }
 
+        verification?.let { ver ->
+            drawVerificationQrStamp(c, ver, x = 32f, y = 656f)
+        }
+
         val footerY = 760f
         c.drawLine(32f, footerY, 170f, footerY, linePaint)
         c.drawLine(225f, footerY, 370f, footerY, linePaint)
@@ -156,12 +161,20 @@ object ExportManager {
         c.drawText("Exam Controller", 252f, footerY + 18f, bodyPaint)
         c.drawText("Principal (${SchoolConstants.PRINCIPAL_NAME})", 422f, footerY + 18f, bodyPaint)
 
+        verification?.let { ver ->
+            drawVerificationQrStamp(c, ver, x = 32f, y = 374f)
+        }
+
         doc.finishPage(page)
         doc.writeTo(output)
         doc.close()
     }
 
-    fun writeFeeReceiptPdf(output: OutputStream, tx: FeeTransaction) {
+    fun writeFeeReceiptPdf(
+        output: OutputStream,
+        tx: FeeTransaction,
+        verification: com.example.enterprise.DocumentVerificationRecord? = null,
+    ) {
         val doc = PdfDocument()
         val page = doc.startPage(PdfDocument.PageInfo.Builder(595, 480, 1).create())
         val c: Canvas = page.canvas
@@ -250,6 +263,7 @@ object ExportManager {
     fun writeCumulativeReportCardPdf(
         output: OutputStream,
         data: CumulativeReportCardData,
+        verification: com.example.enterprise.DocumentVerificationRecord? = null,
     ) {
         val doc = PdfDocument()
         val page = doc.startPage(PdfDocument.PageInfo.Builder(595, 842, 1).create())
@@ -328,6 +342,10 @@ object ExportManager {
             c.drawText("${ts.term}: ${ts.obtained.toInt()}/${ts.max.toInt()} (${ts.percentage}%) · ${ts.division} · Rank ${ts.rankLabel} [${ts.result}]", 34f, y, body)
         }
 
+        verification?.let { ver ->
+            drawVerificationQrStamp(c, ver, x = 28f, y = 668f)
+        }
+
         val fy = 770f
         c.drawLine(28f, fy, 170f, fy, line)
         c.drawLine(220f, fy, 365f, fy, line)
@@ -335,6 +353,158 @@ object ExportManager {
         c.drawText("Class Teacher (कक्षाचार्य)", 45f, fy + 16f, body)
         c.drawText("Exam Controller", 248f, fy + 16f, body)
         c.drawText("Principal (प्रधानाचार्य)", 442f, fy + 16f, body)
+
+        doc.finishPage(page)
+        doc.writeTo(output)
+        doc.close()
+    }
+
+    private fun drawVerificationQrStamp(
+        c: Canvas,
+        record: com.example.enterprise.DocumentVerificationRecord,
+        x: Float,
+        y: Float,
+    ) {
+        val boxBg = Paint().apply { color = Color.rgb(248, 250, 252) }
+        val boxBorder = Paint().apply {
+            color = Color.rgb(203, 213, 225)
+            style = Paint.Style.STROKE
+            strokeWidth = 1.2f
+        }
+        val boxW = 535f
+        val boxH = 82f
+        c.drawRect(x, y, x + boxW, y + boxH, boxBg)
+        c.drawRect(x, y, x + boxW, y + boxH, boxBorder)
+
+        val qrMatrix = com.example.enterprise.DocumentIntegrityEngine.generateQrMatrix(
+            com.example.enterprise.DocumentIntegrityEngine.verifyUriForCode(record.verificationCode),
+        )
+        val cellSize = 68f / qrMatrix.size
+        val qrPaint = Paint().apply { color = Color.rgb(15, 23, 42) }
+        val qrX = x + 8f
+        val qrY = y + 7f
+        for (r in qrMatrix.indices) {
+            for (col in qrMatrix[r].indices) {
+                if (qrMatrix[r][col]) {
+                    val left = qrX + col * cellSize
+                    val top = qrY + r * cellSize
+                    c.drawRect(left, top, left + cellSize, top + cellSize, qrPaint)
+                }
+            }
+        }
+
+        val headPaint = Paint().apply {
+            color = Color.rgb(30, 27, 75)
+            textSize = 10f
+            typeface = Typeface.DEFAULT_BOLD
+            isAntiAlias = true
+        }
+        val monoPaint = Paint().apply {
+            color = Color.rgb(15, 23, 42)
+            textSize = 9.5f
+            typeface = Typeface.MONOSPACE
+            isAntiAlias = true
+        }
+        val subPaint = Paint().apply {
+            color = Color.rgb(71, 85, 105)
+            textSize = 9f
+            isAntiAlias = true
+        }
+        val tx = qrX + 78f
+        c.drawText("TAMPER-PROOF SHA-256 DIGITAL VERIFICATION SEAL", tx, y + 20f, headPaint)
+        c.drawText("Code: ${record.verificationCode}   (${record.docType})", tx, y + 36f, monoPaint)
+        c.drawText("SHA-256: ${record.sha256Digest.take(40)}...", tx, y + 51f, monoPaint)
+        c.drawText("Verify online: #verify=${record.verificationCode} · Developed by ${SchoolConstants.DEVELOPER_NAME}", tx, y + 67f, subPaint)
+    }
+
+    fun writeExecutiveBriefPdf(
+        output: OutputStream,
+        summary: InstitutionalHealthSummary,
+        session: String,
+    ) {
+        val doc = PdfDocument()
+        val page = doc.startPage(PdfDocument.PageInfo.Builder(595, 842, 1).create())
+        val c = page.canvas
+
+        val headerPaint = Paint().apply { color = Color.rgb(30, 27, 75) }
+        c.drawRect(0f, 0f, 595f, 100f, headerPaint)
+        val whiteBold = Paint().apply { color = Color.WHITE; textSize = 16f; typeface = Typeface.DEFAULT_BOLD; isAntiAlias = true }
+        val amberSub = Paint().apply { color = Color.rgb(251, 191, 36); textSize = 10.5f; isAntiAlias = true }
+        c.drawText(SchoolConstants.SCHOOL_NAME.uppercase(), 28f, 36f, whiteBold)
+        c.drawText("${SchoolConstants.AFFILIATION} · ${SchoolConstants.CITY}", 28f, 54f, amberSub)
+        c.drawText("EXECUTIVE INSTITUTIONAL INTELLIGENCE BRIEF · $session", 28f, 76f, amberSub)
+
+        val body = Paint().apply { color = Color.rgb(15, 23, 42); textSize = 10.5f; isAntiAlias = true }
+        val bold = Paint().apply { color = Color.rgb(15, 23, 42); textSize = 11f; typeface = Typeface.DEFAULT_BOLD; isAntiAlias = true }
+        val accent = Paint().apply { color = Color.rgb(55, 48, 163); textSize = 12f; typeface = Typeface.DEFAULT_BOLD; isAntiAlias = true }
+        val line = Paint().apply { color = Color.rgb(203, 213, 225); strokeWidth = 1f }
+
+        var y = 130f
+        c.drawText("CAMPUS HEALTH COMPOSITE INDEX: ${summary.compositeScore} / 100", 28f, y, accent)
+        y += 22f
+        c.drawText("Students Enrolled: ${summary.nepReadiness.totalStudents}   |   Avg Attendance: ${summary.attendanceScorePct}%   |   Pass Rate: ${summary.examPassRatePct}%", 28f, y, bold)
+        y += 18f
+        c.drawText("Fees Collected: ${AcademicLogic.formatInr(summary.totalCollectedFee)}   |   Pending Dues: ${AcademicLogic.formatInr(summary.totalPendingDue)} (${summary.feeCollectionPct}%)", 28f, y, body)
+        y += 18f
+        c.drawText("Syllabus Completed: ${summary.syllabusPct}%   |   NEP-2020 (PEN/APAAR) Readiness: ${summary.nepReadiness.readinessPct}%", 28f, y, body)
+        y += 18f
+        c.drawText("Early-Warning Risk Radar: ${summary.criticalRiskCount} Critical · ${summary.watchRiskCount} Watch · Admissions: ${summary.admissionsFunnel.enrolledCount}/${summary.admissionsFunnel.totalInquiries} Enrolled", 28f, y, body)
+
+        y += 22f
+        c.drawLine(28f, y, 567f, y, line)
+        y += 22f
+        c.drawText("CLASS-WISE PERFORMANCE & COLLECTION MATRIX", 28f, y, accent)
+        y += 18f
+        c.drawText("Class", 28f, y, bold)
+        c.drawText("Stu", 145f, y, bold)
+        c.drawText("Attend.", 195f, y, bold)
+        c.drawText("Exam Avg", 265f, y, bold)
+        c.drawText("Collected", 345f, y, bold)
+        c.drawText("Pending", 440f, y, bold)
+        c.drawText("Syl.", 525f, y, bold)
+        y += 6f
+        c.drawLine(28f, y, 567f, y, line)
+
+        summary.classMetrics.take(14).forEach { m ->
+            y += 17f
+            c.drawText(m.className, 28f, y, bold)
+            c.drawText("${m.studentCount}", 145f, y, body)
+            c.drawText("${m.avgAttendancePct}%", 195f, y, body)
+            c.drawText(m.avgExamPct?.let { "$it%" } ?: "—", 265f, y, body)
+            c.drawText(AcademicLogic.formatInr(m.totalPaidFee), 345f, y, body)
+            c.drawText(AcademicLogic.formatInr(m.totalPendingFee), 440f, y, body)
+            c.drawText("${m.syllabusCompletionPct}%", 525f, y, body)
+        }
+
+        if (summary.houseStandings.isNotEmpty()) {
+            y += 28f
+            c.drawLine(28f, y, 567f, y, line)
+            y += 20f
+            c.drawText("INTER-HOUSE CHAMPIONSHIP STANDINGS", 28f, y, accent)
+            summary.houseStandings.take(4).forEach { h ->
+                y += 16f
+                c.drawText("#${h.rank}  ${h.houseName} (${h.studentCount} students) — Score: ${h.compositePoints} · Att: ${h.avgAttendancePct}% · Exam: ${h.avgExamPct}%", 32f, y, body)
+            }
+        }
+
+        val flagged = summary.riskProfiles.filter { it.level != StudentRiskLevel.HEALTHY }
+        if (flagged.isNotEmpty() && y < 680f) {
+            y += 26f
+            c.drawLine(28f, y, 567f, y, line)
+            y += 20f
+            c.drawText("PRIORITY STUDENT INTERVENTIONS (${flagged.size} FLAGGED)", 28f, y, accent)
+            flagged.take(6).forEach { r ->
+                if (y < 775f) {
+                    y += 16f
+                    c.drawText("• ${r.student.name} (${r.student.className}-${r.student.section}) [${r.level.label}]: ${r.reasons.joinToString(", ")}", 32f, y, body)
+                }
+            }
+        }
+
+        val fy = 790f
+        c.drawLine(28f, fy, 567f, fy, line)
+        c.drawText("Generated from Live Institutional ERP · ${SchoolConstants.PORTAL_NAME}", 28f, fy + 16f, body)
+        c.drawText("Principal / Management Review", 410f, fy + 16f, bold)
 
         doc.finishPage(page)
         doc.writeTo(output)
