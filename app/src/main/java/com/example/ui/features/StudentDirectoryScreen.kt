@@ -5,7 +5,6 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -42,11 +41,6 @@ fun StudentDirectoryScreen(
     val feeRecords by viewModel.feeRecords.collectAsStateWithLifecycle()
     val feeAccounts by viewModel.feeAccounts.collectAsStateWithLifecycle()
     val feeStructures by viewModel.feeStructures.collectAsStateWithLifecycle()
-    val feeTransactions by viewModel.feeTransactions.collectAsStateWithLifecycle()
-    val attendance by viewModel.attendance.collectAsStateWithLifecycle()
-    val marksRows by viewModel.marksRows.collectAsStateWithLifecycle()
-    val biometricPunches by viewModel.biometricPunches.collectAsStateWithLifecycle()
-    val activeSession by viewModel.activeSession.collectAsStateWithLifecycle()
 
     var search by remember { mutableStateOf("") }
     var selectedClass by remember { mutableStateOf(profile.assignedClass ?: "All") }
@@ -54,7 +48,6 @@ fun StudentDirectoryScreen(
     var showAddDialog by remember { mutableStateOf(false) }
     var editingStudent by remember { mutableStateOf<StudentRecord?>(null) }
     var tcConfirmStudent by remember { mutableStateOf<StudentRecord?>(null) }
-    var inspectingStudent by remember { mutableStateOf<StudentRecord?>(null) }
 
     val canEdit = profile.role == UserRole.PRINCIPAL || profile.role == UserRole.DESIGNER || profile.role == UserRole.TEACHER
 
@@ -187,7 +180,6 @@ fun StudentDirectoryScreen(
                         shape = MaterialTheme.shapes.medium,
                         color = cs.surface,
                         border = BorderStroke(1.dp, ext.cardBorder),
-                        modifier = Modifier.clickable(enabled = !showArchive) { inspectingStudent = s },
                     ) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(
@@ -262,12 +254,6 @@ fun StudentDirectoryScreen(
                                         Spacer(Modifier.width(4.dp))
                                         Text("WhatsApp")
                                     }
-                                    FilledTonalButton(
-                                        onClick = { inspectingStudent = s },
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                    ) {
-                                        Text("360°")
-                                    }
                                     if (canEdit) {
                                         TextButton(onClick = { editingStudent = s }) { Text("Edit") }
                                         if (profile.role == UserRole.PRINCIPAL || profile.role == UserRole.DESIGNER) {
@@ -325,22 +311,6 @@ fun StudentDirectoryScreen(
                 ) { Text("Confirm Issue TC") }
             },
             dismissButton = { TextButton(onClick = { tcConfirmStudent = null }) { Text("Cancel") } },
-        )
-    }
-
-    inspectingStudent?.let { stu ->
-        Student360BottomSheet(
-            student = stu,
-            attendance = attendance,
-            marksRows = marksRows,
-            feeRecords = feeRecords,
-            feeAccounts = feeAccounts,
-            feeStructures = feeStructures,
-            feeTransactions = feeTransactions,
-            biometricPunches = biometricPunches,
-            activeSession = activeSession,
-            onDismiss = { inspectingStudent = null },
-            onExportFeedback = { title, err -> viewModel.notifyUser(title, isError = err) },
         )
     }
 }

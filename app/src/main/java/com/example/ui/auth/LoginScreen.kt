@@ -1,7 +1,3 @@
-/*
- * SARASWATI Smart School OS
- * Developed & Authored by Shashwat Mishra
- */
 package com.example.ui.auth
 
 import androidx.compose.animation.AnimatedVisibility
@@ -177,24 +173,13 @@ fun LoginScreen(
                 }
             }
 
-            // Institutional & Developer Footer Note
-            Column(
+            // Institutional Footer Note
+            Text(
+                "${SchoolConstants.SCHOOL_NAME} · ${SchoolConstants.CITY} · ${SchoolConstants.AFFILIATION}",
+                style = MaterialTheme.typography.labelSmall,
+                color = ext.mutedText,
                 modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    "${SchoolConstants.SCHOOL_NAME} · ${SchoolConstants.CITY} · ${SchoolConstants.AFFILIATION}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = ext.mutedText,
-                )
-                Text(
-                    "${SchoolConstants.DEVELOPER_CREDIT} · ${SchoolConstants.APP_VERSION_LABEL}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.primary,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
+            )
         }
 
         // Translucent Auth Overlay matching LoginView.tsx
@@ -249,11 +234,11 @@ private fun AuthCardPanel(
         shadowElevation = 6.dp,
     ) {
         Column(modifier = Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     SchoolConstants.PORTAL_TAGLINE.uppercase(),
                     style = MaterialTheme.typography.labelSmall,
-                    color = ext.saffron,
+                    color = SaffronBright,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.4.sp,
                 )
@@ -269,18 +254,18 @@ private fun AuthCardPanel(
                 )
             }
 
-            // Institutional Notice Box matching LoginView.tsx
+            // Indigo Institutional Notice Box matching LoginView.tsx
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = cs.primaryContainer.copy(alpha = 0.65f),
-                border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.28f)),
+                border = BorderStroke(1.dp, IndigoPrimary.copy(alpha = 0.28f)),
             ) {
                 Row(
                     modifier = Modifier.padding(12.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.Top,
                 ) {
-                    Icon(Icons.Default.VerifiedUser, contentDescription = null, tint = cs.primary, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.VerifiedUser, contentDescription = null, tint = IndigoPrimary, modifier = Modifier.size(18.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             "School-Issued Access Only",
@@ -298,71 +283,21 @@ private fun AuthCardPanel(
             }
 
             if (!SupabaseConfig.isConfigured) {
-                var showSecretsGuide by remember { mutableStateOf(false) }
                 Surface(
-                    onClick = { showSecretsGuide = !showSecretsGuide },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = ext.saffronContainer,
-                    border = BorderStroke(1.dp, SaffronBright.copy(alpha = 0.7f)),
-                    modifier = Modifier.fillMaxWidth().testTag("login_secrets_guide_toggle"),
+                    border = BorderStroke(1.dp, SaffronBright),
                 ) {
-                    Column(
+                    Row(
                         modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Row(
-                                modifier = Modifier.weight(1f),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(Icons.Default.CloudDone, contentDescription = null, tint = IndigoDeep, modifier = Modifier.size(18.dp))
-                                Column {
-                                    Text(
-                                        "Offline & Demo Mode Active",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = IndigoMidnight,
-                                    )
-                                    Text(
-                                        "Use demo@sarswati.com / Demo@1234 or tap for Cloud Setup",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = IndigoMidnight.copy(alpha = 0.8f),
-                                    )
-                                }
-                            }
-                            Icon(
-                                if (showSecretsGuide) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                contentDescription = "Toggle Cloud Sync Secrets guide",
-                                tint = IndigoDeep,
-                            )
-                        }
-                        AnimatedVisibility(visible = showSecretsGuide) {
-                            Column(
-                                modifier = Modifier.padding(top = 4.dp),
-                                verticalArrangement = Arrangement.spacedBy(3.dp),
-                            ) {
-                                HorizontalDivider(color = SaffronBright.copy(alpha = 0.4f))
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    "Live Supabase Sync Setup:",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = IndigoMidnight,
-                                )
-                                Text(
-                                    "1. Open the Developer Cloud Secrets panel.\n" +
-                                        "2. Add key SUPABASE_ANON_KEY with your project anon key.\n" +
-                                        "3. Rebuild the app to enable live cloud sync.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = IndigoMidnight.copy(alpha = 0.88f),
-                                )
-                            }
-                        }
+                        Icon(Icons.Default.WarningAmber, contentDescription = null, tint = SaffronBright)
+                        Text(
+                            "Set SUPABASE_ANON_KEY in AI Studio Secrets for live authentication.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
                     }
                 }
             }
@@ -424,7 +359,7 @@ private fun AuthCardPanel(
                     .fillMaxWidth()
                     .height(52.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(Brush.horizontalGradient(listOf(ext.heroStart, ext.heroEnd, cs.primary)))
+                    .background(Brush.horizontalGradient(listOf(IndigoMidnight, IndigoDeep, IndigoPrimary)))
                     .testTag("login_submit_button"),
             ) {
                 Row(
@@ -445,9 +380,6 @@ private fun BrandShowcasePanel(
     orbShift: Float,
     modifier: Modifier = Modifier,
 ) {
-    val ext = LocalSaraswatiColors.current
-    val cs = MaterialTheme.colorScheme
-    val activeFest = LocalActiveFestival.current
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
@@ -457,13 +389,9 @@ private fun BrandShowcasePanel(
         Box(
             modifier = Modifier
                 .clip(RoundedCornerShape(24.dp))
-                .background(Brush.linearGradient(listOf(ext.heroStart, ext.heroEnd, cs.primary)))
+                .background(Brush.linearGradient(listOf(IndigoMidnight, IndigoDeep, Color(0xFF1E3A8A))))
                 .padding(22.dp),
         ) {
-            com.example.ui.components.FestivalAmbientCanvas(
-                festivalResult = activeFest,
-                modifier = Modifier.matchParentSize(),
-            )
             // Subtle floating aurora highlight
             Box(
                 modifier = Modifier
@@ -471,7 +399,7 @@ private fun BrandShowcasePanel(
                     .align(Alignment.TopEnd)
                     .graphicsLayer { translationX = orbShift; translationY = -orbShift * 0.6f }
                     .clip(CircleShape)
-                    .background(ext.saffron.copy(alpha = 0.16f)),
+                    .background(SaffronBright.copy(alpha = 0.14f)),
             )
 
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -479,7 +407,7 @@ private fun BrandShowcasePanel(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    RotatingCrestRing(size = 50.dp, ringColor = ext.saffronGold)
+                    RotatingCrestRing(size = 50.dp, ringColor = SaffronBright)
                     Column {
                         Text(
                             SchoolConstants.PORTAL_NAME,
@@ -488,9 +416,9 @@ private fun BrandShowcasePanel(
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
-                            activeFest?.let { "${it.festival.badgeEmoji} ${it.festival.hindiTitle}" } ?: SchoolConstants.PORTAL_TAGLINE,
+                            SchoolConstants.PORTAL_TAGLINE,
                             style = MaterialTheme.typography.labelMedium,
-                            color = ext.saffronGold,
+                            color = SaffronBright,
                         )
                     }
                 }
@@ -592,7 +520,7 @@ fun BiometricGateScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(ext.heroStart, cs.background)))
+            .background(Brush.verticalGradient(listOf(IndigoMidnight, cs.background)))
             .statusBarsPadding()
             .navigationBarsPadding()
             .padding(24.dp),
@@ -612,7 +540,7 @@ fun BiometricGateScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                RotatingCrestRing(size = 64.dp, ringColor = ext.saffron)
+                RotatingCrestRing(size = 64.dp, ringColor = SaffronBright)
                 Text("Biometric Security Lock", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text(
                     "Signed in as ${profile.userName} (${profile.shortLabel})",
@@ -621,7 +549,7 @@ fun BiometricGateScreen(
                 )
                 Button(
                     onClick = onUnlockClick,
-                    colors = ButtonDefaults.buttonColors(containerColor = ext.deepIndigo),
+                    colors = ButtonDefaults.buttonColors(containerColor = IndigoDeep),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp)

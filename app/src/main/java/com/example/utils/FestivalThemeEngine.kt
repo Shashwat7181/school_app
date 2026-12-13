@@ -1,21 +1,17 @@
 package com.example.utils
 
 import com.example.model.FestivalDetectionResult
-import com.example.model.FestivalMotif
 import com.example.model.FestivalThemeConfig
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
-import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.PI
 import kotlin.math.floor
 import kotlin.math.sin
 
 object FestivalThemeEngine {
-
-    private val lunarYearCache = ConcurrentHashMap<Int, LunarYearDates>()
 
     val FESTIVAL_THEMES: Map<String, FestivalThemeConfig> = linkedMapOf(
         "diwali" to FestivalThemeConfig(
@@ -27,25 +23,6 @@ object FestivalThemeEngine {
             badgeEmoji = "🪔",
             accentStartHex = 0xFFB45309,
             accentEndHex = 0xFFF59E0B,
-            motif = FestivalMotif.DIYA_LIGHTS,
-            lightPrimaryHex = 0xFFC2410C,
-            lightDeepHex = 0xFF9A3412,
-            lightMidnightHex = 0xFF431407,
-            lightSecondaryHex = 0xFFD97706,
-            lightSecondaryBrightHex = 0xFFF59E0B,
-            lightSecondaryGoldHex = 0xFFFDE047,
-            lightTertiaryHex = 0xFFE11D48,
-            lightBgHex = 0xFFFFFBEB,
-            lightSurfaceHex = 0xFFFFFDF7,
-            lightSurfaceVariantHex = 0xFFFEF3C7,
-            lightBorderHex = 0xFFFCD34D,
-            darkPrimaryHex = 0xFFFB923C,
-            darkDeepHex = 0xFF9A3412,
-            darkSecondaryHex = 0xFFFACC15,
-            darkBgHex = 0xFF160B06,
-            darkSurfaceHex = 0xFF21120B,
-            darkSurfaceVariantHex = 0xFF331B0E,
-            darkBorderHex = 0xFF572E16,
         ),
         "saraswati-puja" to FestivalThemeConfig(
             id = "saraswati-puja",
@@ -56,25 +33,6 @@ object FestivalThemeEngine {
             badgeEmoji = "🪷",
             accentStartHex = 0xFFCA8A04,
             accentEndHex = 0xFFFACC15,
-            motif = FestivalMotif.SARASWATI_LOTUS,
-            lightPrimaryHex = 0xFFB45309,
-            lightDeepHex = 0xFF854D0E,
-            lightMidnightHex = 0xFF422006,
-            lightSecondaryHex = 0xFFEAB308,
-            lightSecondaryBrightHex = 0xFFFACC15,
-            lightSecondaryGoldHex = 0xFFFEF08A,
-            lightTertiaryHex = 0xFF0D9488,
-            lightBgHex = 0xFFFEFCE8,
-            lightSurfaceHex = 0xFFFFFEFA,
-            lightSurfaceVariantHex = 0xFFFEF9C3,
-            lightBorderHex = 0xFFFDE047,
-            darkPrimaryHex = 0xFFFACC15,
-            darkDeepHex = 0xFF854D0E,
-            darkSecondaryHex = 0xFFFDE047,
-            darkBgHex = 0xFF141105,
-            darkSurfaceHex = 0xFF1E1A09,
-            darkSurfaceVariantHex = 0xFF2E270E,
-            darkBorderHex = 0xFF524416,
         ),
         "holi" to FestivalThemeConfig(
             id = "holi",
@@ -85,25 +43,6 @@ object FestivalThemeEngine {
             badgeEmoji = "🎨",
             accentStartHex = 0xFFBE185D,
             accentEndHex = 0xFFF59E0B,
-            motif = FestivalMotif.HOLI_GULAL,
-            lightPrimaryHex = 0xFFBE185D,
-            lightDeepHex = 0xFF9D174D,
-            lightMidnightHex = 0xFF500724,
-            lightSecondaryHex = 0xFF7C3AED,
-            lightSecondaryBrightHex = 0xFFF59E0B,
-            lightSecondaryGoldHex = 0xFFF472B6,
-            lightTertiaryHex = 0xFF06B6D4,
-            lightBgHex = 0xFFFDF2F8,
-            lightSurfaceHex = 0xFFFFFAFD,
-            lightSurfaceVariantHex = 0xFFFCE7F3,
-            lightBorderHex = 0xFFFBCFE8,
-            darkPrimaryHex = 0xFFF472B6,
-            darkDeepHex = 0xFF9D174D,
-            darkSecondaryHex = 0xFFA78BFA,
-            darkBgHex = 0xFF160814,
-            darkSurfaceHex = 0xFF210D1E,
-            darkSurfaceVariantHex = 0xFF33142E,
-            darkBorderHex = 0xFF52204B,
         ),
         "independence-day" to FestivalThemeConfig(
             id = "independence-day",
@@ -114,25 +53,6 @@ object FestivalThemeEngine {
             badgeEmoji = "🇮🇳",
             accentStartHex = 0xFFEA580C,
             accentEndHex = 0xFF15803D,
-            motif = FestivalMotif.TRICOLOR_PRIDE,
-            lightPrimaryHex = 0xFFEA580C,
-            lightDeepHex = 0xFF1D4ED8,
-            lightMidnightHex = 0xFF172554,
-            lightSecondaryHex = 0xFF15803D,
-            lightSecondaryBrightHex = 0xFFF97316,
-            lightSecondaryGoldHex = 0xFF22C55E,
-            lightTertiaryHex = 0xFF15803D,
-            lightBgHex = 0xFFFFF7ED,
-            lightSurfaceHex = 0xFFFFFFFF,
-            lightSurfaceVariantHex = 0xFFF0FDF4,
-            lightBorderHex = 0xFFFED7AA,
-            darkPrimaryHex = 0xFFFB923C,
-            darkDeepHex = 0xFF1E3A8A,
-            darkSecondaryHex = 0xFF4ADE80,
-            darkBgHex = 0xFF071118,
-            darkSurfaceHex = 0xFF0E1B24,
-            darkSurfaceVariantHex = 0xFF162A36,
-            darkBorderHex = 0xFF224052,
         ),
         "republic-day" to FestivalThemeConfig(
             id = "republic-day",
@@ -143,25 +63,6 @@ object FestivalThemeEngine {
             badgeEmoji = "🇮🇳",
             accentStartHex = 0xFFEA580C,
             accentEndHex = 0xFF1D4ED8,
-            motif = FestivalMotif.REPUBLIC_ASHOKA,
-            lightPrimaryHex = 0xFF1D4ED8,
-            lightDeepHex = 0xFF1E3A8A,
-            lightMidnightHex = 0xFF0F172A,
-            lightSecondaryHex = 0xFFEA580C,
-            lightSecondaryBrightHex = 0xFFF97316,
-            lightSecondaryGoldHex = 0xFF16A34A,
-            lightTertiaryHex = 0xFF15803D,
-            lightBgHex = 0xFFEFF6FF,
-            lightSurfaceHex = 0xFFFFFFFF,
-            lightSurfaceVariantHex = 0xFFDBEAFE,
-            lightBorderHex = 0xFFBFDBFE,
-            darkPrimaryHex = 0xFF60A5FA,
-            darkDeepHex = 0xFF1E3A8A,
-            darkSecondaryHex = 0xFFFB923C,
-            darkBgHex = 0xFF070E1C,
-            darkSurfaceHex = 0xFF0F192E,
-            darkSurfaceVariantHex = 0xFF182747,
-            darkBorderHex = 0xFF273E6E,
         ),
         "makar-sankranti" to FestivalThemeConfig(
             id = "makar-sankranti",
@@ -172,25 +73,6 @@ object FestivalThemeEngine {
             badgeEmoji = "🪁",
             accentStartHex = 0xFF0369A1,
             accentEndHex = 0xFFF59E0B,
-            motif = FestivalMotif.SANKRANTI_KITES,
-            lightPrimaryHex = 0xFF0284C7,
-            lightDeepHex = 0xFF0369A1,
-            lightMidnightHex = 0xFF0C4A6E,
-            lightSecondaryHex = 0xFFD97706,
-            lightSecondaryBrightHex = 0xFFF59E0B,
-            lightSecondaryGoldHex = 0xFFFDE047,
-            lightTertiaryHex = 0xFF0D9488,
-            lightBgHex = 0xFFF0F9FF,
-            lightSurfaceHex = 0xFFFAFDFF,
-            lightSurfaceVariantHex = 0xFFE0F2FE,
-            lightBorderHex = 0xFFBAE6FD,
-            darkPrimaryHex = 0xFF38BDF8,
-            darkDeepHex = 0xFF0369A1,
-            darkSecondaryHex = 0xFFFBBF24,
-            darkBgHex = 0xFF06131F,
-            darkSurfaceHex = 0xFF0C1E30,
-            darkSurfaceVariantHex = 0xFF122C45,
-            darkBorderHex = 0xFF1E4469,
         ),
         "teachers-day" to FestivalThemeConfig(
             id = "teachers-day",
@@ -199,27 +81,8 @@ object FestivalThemeEngine {
             greeting = "Happy Teachers' Day — Saluting Our Mentors & Acharyas",
             subtext = "Honoring the dedication of every guru shaping disciplined minds.",
             badgeEmoji = "📚",
-            accentStartHex = 0xFF5B21B6,
+            accentStartHex = 0xFF3730A3,
             accentEndHex = 0xFFD97706,
-            motif = FestivalMotif.GURU_VANDANA,
-            lightPrimaryHex = 0xFF6D28D9,
-            lightDeepHex = 0xFF4C1D95,
-            lightMidnightHex = 0xFF2E1065,
-            lightSecondaryHex = 0xFFD97706,
-            lightSecondaryBrightHex = 0xFFF59E0B,
-            lightSecondaryGoldHex = 0xFFFCD34D,
-            lightTertiaryHex = 0xFF059669,
-            lightBgHex = 0xFFF5F3FF,
-            lightSurfaceHex = 0xFFFCFAFF,
-            lightSurfaceVariantHex = 0xFFEDE9FE,
-            lightBorderHex = 0xFFDDD6FE,
-            darkPrimaryHex = 0xFFA78BFA,
-            darkDeepHex = 0xFF4C1D95,
-            darkSecondaryHex = 0xFFFBBF24,
-            darkBgHex = 0xFF10091D,
-            darkSurfaceHex = 0xFF18102B,
-            darkSurfaceVariantHex = 0xFF261A42,
-            darkBorderHex = 0xFF3E2B6B,
         ),
         "navratri-dussehra" to FestivalThemeConfig(
             id = "navratri-dussehra",
@@ -230,25 +93,6 @@ object FestivalThemeEngine {
             badgeEmoji = "🌼",
             accentStartHex = 0xFF991B1B,
             accentEndHex = 0xFFEA580C,
-            motif = FestivalMotif.NAVRATRI_GARLAND,
-            lightPrimaryHex = 0xFFB91C1C,
-            lightDeepHex = 0xFF991B1B,
-            lightMidnightHex = 0xFF450A0A,
-            lightSecondaryHex = 0xFFEA580C,
-            lightSecondaryBrightHex = 0xFFF97316,
-            lightSecondaryGoldHex = 0xFFFBBF24,
-            lightTertiaryHex = 0xFFD97706,
-            lightBgHex = 0xFFFEF2F2,
-            lightSurfaceHex = 0xFFFFFAFA,
-            lightSurfaceVariantHex = 0xFFFEE2E2,
-            lightBorderHex = 0xFFFECACA,
-            darkPrimaryHex = 0xFFF87171,
-            darkDeepHex = 0xFF991B1B,
-            darkSecondaryHex = 0xFFFB923C,
-            darkBgHex = 0xFF1A0708,
-            darkSurfaceHex = 0xFF260D0F,
-            darkSurfaceVariantHex = 0xFF3B1518,
-            darkBorderHex = 0xFF5E2227,
         ),
     )
 
@@ -323,7 +167,6 @@ object FestivalThemeEngine {
     data class LunarYearDates(val basantPanchami: String, val holi: String, val dussehra: String, val diwali: String)
 
     fun computeLunarFestivalsForYear(year: Int): LunarYearDates {
-        lunarYearCache[year]?.let { return it }
         val calStart = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
             set(year - 1, Calendar.DECEMBER, 1, 0, 0, 0)
             set(Calendar.MILLISECOND, 0)
@@ -381,7 +224,7 @@ object FestivalThemeEngine {
                 diwali = if (istHour >= 16) formatUtcDateKey(ms1 + IST_OFFSET_MS) else formatUtcDateKey(ms1 - 12L * 3600L * 1000L + IST_OFFSET_MS)
             }
         }
-        return LunarYearDates(basant, holi, dussehra, diwali).also { lunarYearCache[year] = it }
+        return LunarYearDates(basant, holi, dussehra, diwali)
     }
 
     private fun isWithinWindow(target: String, anchor: String, before: Int, after: Int): Boolean {

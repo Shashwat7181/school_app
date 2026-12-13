@@ -1,7 +1,3 @@
-/*
- * SARASWATI Smart School OS
- * Developed & Authored by Shashwat Mishra
- */
 package com.example.model
 
 enum class UserRole(val wireValue: String, val label: String, val shortLabel: String) {
@@ -25,8 +21,6 @@ enum class UserRole(val wireValue: String, val label: String, val shortLabel: St
 
 enum class NavView(val key: String, val title: String, val shortTitle: String) {
     DASHBOARD("dashboard", "Dashboard", "Home"),
-    SMART_HUB("smart-hub", "40x Smart Campus Suite", "40x Tools"),
-    ANALYTICS("analytics", "Executive BI & Risk Radar", "BI Hub"),
     STUDENTS("students", "Student Directory", "Students"),
     ATTENDANCE("attendance", "Attendance Register", "Attend."),
     HOMEWORK("homework", "Homework Hub", "Homework"),
@@ -49,17 +43,9 @@ enum class NavView(val key: String, val title: String, val shortTitle: String) {
     BIOMETRIC("biometric", "Biometric & RFID Sync", "Biometric"),
     AUDIT_LOGS("audit-logs", "Security & Audit Logs", "Audit"),
     CMS_STUDIO("cms-studio", "Designer CMS Studio", "CMS"),
-    PAGES_MANAGER("pages-manager", "Pages & Redirects", "Pages"),
-    IMPORTANT_DOWNLOADS("important-downloads", "Important Downloads", "Downloads"),
-    TOPPER_ALUMNI("topper-alumni", "Topper Wall & Alumni", "Toppers"),
-    PTM_BOOKING("ptm-booking", "PTM Slots & Notes", "PTM"),
-    LIBRARY("library", "Smart Library Tracker", "Library"),
-    CERTIFICATES("certificates", "Certificates & Bonafide", "Certs"),
-    OMR_GRADER("omr-grader", "OMR Sheet Grader", "OMR"),
-    TIME_TRAVEL("time-travel", "Time-Travel Snapshots", "Rollback"),
     INQUIRIES("inquiries", "Admission Inquiries", "Admissions"),
     USERS("users", "User Accounts & Faculty", "Users"),
-    HELP_DESK("smart-help-desk", "Smart Help Desk", "Help Desk"),
+    AI_SAHAYAK("ai-sahayak", "AI Sahayak", "Sahayak"),
     EXPORT("export", "Export PDF / CSV & Sync", "Export"),
     DOCS("docs", "System Docs & Playbook", "Docs"),
 }
@@ -563,97 +549,3 @@ data class ChatMessage(
     val timestamp: String,
     val isSuggestion: Boolean = false,
 )
-
-data class ImportantDownloadRecord(
-    val id: String,
-    val title: String,
-    val category: String,
-    val description: String = "",
-    val fileName: String,
-    val mimeType: String,
-    val fileExtLabel: String,
-    val fileSizeBytes: Long = 0L,
-    val storagePath: String? = null,
-    val publicUrl: String? = null,
-    val localFilePath: String? = null,
-    val targetClass: String = "All Classes",
-    val uploadedBy: String = "School Administration",
-    val uploadedRole: String = "principal",
-    val createdAt: String = "",
-    val isSynced: Boolean = false,
-)
-
-data class TopperAlumniRecord(
-    val id: String,
-    val studentName: String,
-    val category: String, // "Board Topper" or "Notable Alumni"
-    val classOrBatch: String,
-    val scoreOrAchievement: String,
-    val quote: String = "",
-    val house: String = "Nalanda",
-    val isFeatured: Boolean = true,
-    val createdAt: String = "",
-)
-
-data class PtmSlotRecord(
-    val id: String,
-    val ptmDate: String,
-    val timeSlot: String,
-    val className: String,
-    val teacherName: String,
-    val teacherEmail: String = "",
-    val studentName: String? = null,
-    val parentName: String? = null,
-    val studentEmail: String? = null,
-    val tokenCode: String? = null,
-    val parentTopic: String = "",
-    val teacherNotes: String = "",
-    val status: String = "Available", // Available, Booked, Completed, Cancelled
-    val createdAt: String = "",
-)
-
-data class LibraryBookRecord(
-    val id: String,
-    val accessionNo: String,
-    val title: String,
-    val author: String,
-    val category: String,
-    val shelfCode: String,
-    val totalCopies: Int,
-    val availableCopies: Int,
-)
-
-data class LibraryLoanRecord(
-    val id: String,
-    val bookId: String,
-    val bookTitle: String,
-    val accessionNo: String,
-    val studentId: String,
-    val studentName: String,
-    val className: String,
-    val rollNo: String,
-    val issuedDate: String,
-    val dueDate: String,
-    val returnedDate: String? = null,
-    val status: String = "Issued", // Issued, Returned
-    val remarks: String = "",
-)
-
-data class CertificateIssueRecord(
-    val id: String,
-    val serialNumber: String,
-    val certificateType: String,
-    val studentId: String,
-    val studentName: String,
-    val admissionNo: String,
-    val rollNo: String,
-    val className: String,
-    val fatherOrGuardianName: String,
-    val sessionYear: String,
-    val purpose: String,
-    val status: String = "Issued", // Requested, Issued
-    val issuedBy: String = "",
-    val issuedDate: String = "",
-)
-
-

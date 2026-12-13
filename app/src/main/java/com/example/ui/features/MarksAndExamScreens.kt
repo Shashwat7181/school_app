@@ -27,6 +27,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.MainViewModel
 import com.example.model.*
 import com.example.ui.components.*
+import com.example.ui.theme.CrestBackdrop
 import com.example.ui.theme.IndigoDeep
 import com.example.ui.theme.LocalSaraswatiColors
 import com.example.ui.theme.MonoDataStyle
@@ -104,19 +105,13 @@ fun MarksAndReportCardScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                Box(
+                                SaraswatiCrestImage(
+                                    contentDescription = SchoolConstants.SCHOOL_NAME,
                                     modifier = Modifier
-                                        .size(44.dp)
+                                        .size(40.dp)
                                         .clip(CircleShape)
-                                        .background(Color(0xFFFFFDF9))
-                                        .padding(3.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    SaraswatiCrestImage(
-                                        contentDescription = SchoolConstants.SCHOOL_NAME,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-                                }
+                                        .background(CrestBackdrop),
+                                )
                                 Column {
                                     Text("Aggregate (${selectedTerm})", style = MaterialTheme.typography.titleMedium)
                                     Text(

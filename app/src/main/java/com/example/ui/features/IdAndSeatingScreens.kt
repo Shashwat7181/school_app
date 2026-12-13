@@ -90,19 +90,13 @@ fun IdAndAdmitCardsScreen(viewModel: MainViewModel, profile: RoleProfile) {
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     ) {
-                                        Box(
+                                        SaraswatiCrestImage(
+                                            contentDescription = SchoolConstants.SCHOOL_NAME,
                                             modifier = Modifier
-                                                .size(42.dp)
+                                                .size(38.dp)
                                                 .clip(CircleShape)
-                                                .background(Color(0xFFFFFDF9))
-                                                .padding(3.dp),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            SaraswatiCrestImage(
-                                                contentDescription = SchoolConstants.SCHOOL_NAME,
-                                                modifier = Modifier.fillMaxSize(),
-                                            )
-                                        }
+                                                .background(CrestBackdrop),
+                                        )
                                         Column {
                                             Text(SchoolConstants.SCHOOL_NAME, style = MaterialTheme.typography.titleSmall, color = Color.White)
                                             Text(

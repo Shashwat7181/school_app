@@ -387,18 +387,6 @@ data class PublicReportCardVerificationResult(
 )
 
 // Festival & CMS Models
-enum class FestivalMotif {
-    STANDARD,
-    DIYA_LIGHTS,
-    SARASWATI_LOTUS,
-    HOLI_GULAL,
-    TRICOLOR_PRIDE,
-    REPUBLIC_ASHOKA,
-    SANKRANTI_KITES,
-    GURU_VANDANA,
-    NAVRATRI_GARLAND,
-}
-
 data class FestivalThemeConfig(
     val id: String,
     val label: String,
@@ -408,26 +396,6 @@ data class FestivalThemeConfig(
     val badgeEmoji: String,
     val accentStartHex: Long,
     val accentEndHex: Long,
-    val motif: FestivalMotif = FestivalMotif.STANDARD,
-    // Full-App Light & Dark Palette Transformation
-    val lightPrimaryHex: Long = 0xFF4F46E5,
-    val lightDeepHex: Long = 0xFF3730A3,
-    val lightMidnightHex: Long = 0xFF1E1B4B,
-    val lightSecondaryHex: Long = 0xFFD97706,
-    val lightSecondaryBrightHex: Long = 0xFFF59E0B,
-    val lightSecondaryGoldHex: Long = 0xFFFBBF24,
-    val lightTertiaryHex: Long = 0xFF10B981,
-    val lightBgHex: Long = 0xFFF8FAFC,
-    val lightSurfaceHex: Long = 0xFFFFFFFF,
-    val lightSurfaceVariantHex: Long = 0xFFF1F5F9,
-    val lightBorderHex: Long = 0xFFE2E8F0,
-    val darkPrimaryHex: Long = 0xFF818CF8,
-    val darkDeepHex: Long = 0xFF3730A3,
-    val darkSecondaryHex: Long = 0xFFFBBF24,
-    val darkBgHex: Long = 0xFF090D16,
-    val darkSurfaceHex: Long = 0xFF111827,
-    val darkSurfaceVariantHex: Long = 0xFF1E293B,
-    val darkBorderHex: Long = 0xFF1F2937,
 )
 
 data class FestivalDetectionResult(
@@ -435,19 +403,3 @@ data class FestivalDetectionResult(
     val matchedDate: String,
     val source: String, // "auto-calendar" or "designer-override"
 )
-
-data class CustomPageRecord(
-    val id: String,
-    val title: String,
-    val slug: String,
-    val subtitle: String = "",
-    val content: String = "",
-    val bannerImageUrl: String? = null,
-    val accentColorHex: String = "#3730A3",
-    val showInNavbar: Boolean = true,
-    val isPublished: Boolean = true,
-    val redirectUrl: String? = null,
-    val updatedBy: String = "",
-    val updatedAt: String = "",
-)
-

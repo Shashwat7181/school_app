@@ -3,8 +3,6 @@ package com.example.data
 import com.example.model.*
 import com.example.utils.EnterpriseErpLogic
 import com.example.utils.ExamEngineLogic
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -16,11 +14,6 @@ class SaraswatiErpRepository(
     private val cacheDao: CacheDao,
     private val baseRepo: SaraswatiRepository,
 ) {
-    private val cmsMutex = Mutex()
-    @Volatile
-    private var memoryCmsOverrides: Map<String, String>? = null
-    @Volatile
-    private var memoryCmsFetchedAtMs: Long = 0L
     companion object {
         const val KEY_BRANCHES = "erp_branches_v1"
         const val KEY_SALARY_PROFILES = "erp_salary_profiles_v1"
@@ -32,7 +25,6 @@ class SaraswatiErpRepository(
         const val KEY_IDENTITY_BINDINGS = "erp_identity_bindings_v1"
         const val KEY_BIOMETRIC_PUNCHES = "erp_biometric_punches_v1"
         const val KEY_AUDIT_LOGS = "erp_security_audit_logs_v1"
-        const val KEY_CUSTOM_PAGES_FALLBACK = "site_custom_pages_v1"
 
         val DEFAULT_BRANCHES = listOf(
             SchoolBranch(
@@ -86,19 +78,21 @@ class SaraswatiErpRepository(
     // =========================================================================
     // CMS OVERRIDES + FESTIVAL THEME (site_cms_overrides)
     // =========================================================================
-    suspend fun readCachedCmsOverrides(): Map<String, String> {
-        memoryCmsOverrides?.let { return it }
-        val cached = cacheDao.getTable("site_cms_overrides_all") ?: return emptyMap()
-        val arr = runCatching { JSONArray(cached.payloadJson) }.getOrNull() ?: return emptyMap()
-        return parseOverridesArray(arr).also {
-            if (it.isNotEmpty()) {
-                memoryCmsOverrides = it
-                memoryCmsFetchedAtMs = cached.updatedAtMs
+    suspend fun fetchAllCmsOverrides(): Map<String, String> {
+        val arr = try {
+            val res = api.selectArray("site_cms_overrides", "select=override_key,override_value", useAnonOnly = false)
+            cacheDao.putTable(CachedTableEntity("site_cms_overrides_all", res.toString(), System.currentTimeMillis()))
+            res
+        } catch (_: Exception) {
+            runCatching {
+                val res = api.selectArray("site_cms_overrides", "select=override_key,override_value", useAnonOnly = true)
+                cacheDao.putTable(CachedTableEntity("site_cms_overrides_all", res.toString(), System.currentTimeMillis()))
+                res
+            }.getOrElse {
+                val cached = cacheDao.getTable("site_cms_overrides_all")
+                if (cached != null) JSONArray(cached.payloadJson) else JSONArray()
             }
         }
-    }
-
-    private fun parseOverridesArray(arr: JSONArray): Map<String, String> {
         val map = linkedMapOf<String, String>()
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
@@ -106,39 +100,6 @@ class SaraswatiErpRepository(
             if (k.isNotBlank()) map[k] = o.optString("override_value")
         }
         return map
-    }
-
-    suspend fun fetchAllCmsOverrides(forceRefresh: Boolean = false): Map<String, String> {
-        val now = System.currentTimeMillis()
-        val mem = memoryCmsOverrides
-        if (!forceRefresh && mem != null && (now - memoryCmsFetchedAtMs) < 3_000L) {
-            return mem
-        }
-        return cmsMutex.withLock {
-            val againNow = System.currentTimeMillis()
-            val againMem = memoryCmsOverrides
-            if (!forceRefresh && againMem != null && (againNow - memoryCmsFetchedAtMs) < 3_000L) {
-                return@withLock againMem
-            }
-            val arr = try {
-                val res = api.selectArray("site_cms_overrides", "select=override_key,override_value", useAnonOnly = false)
-                cacheDao.putTable(CachedTableEntity("site_cms_overrides_all", res.toString(), System.currentTimeMillis()))
-                res
-            } catch (_: Exception) {
-                runCatching {
-                    val res = api.selectArray("site_cms_overrides", "select=override_key,override_value", useAnonOnly = true)
-                    cacheDao.putTable(CachedTableEntity("site_cms_overrides_all", res.toString(), System.currentTimeMillis()))
-                    res
-                }.getOrElse {
-                    val cached = cacheDao.getTable("site_cms_overrides_all")
-                    if (cached != null) JSONArray(cached.payloadJson) else JSONArray()
-                }
-            }
-            val parsed = parseOverridesArray(arr)
-            memoryCmsOverrides = parsed
-            memoryCmsFetchedAtMs = System.currentTimeMillis()
-            parsed
-        }
     }
 
     suspend fun upsertCmsOverride(key: String, value: String, type: String = "text", updatedBy: String = "designer") {
@@ -150,15 +111,10 @@ class SaraswatiErpRepository(
             put("updated_at", nowIso())
         }
         api.upsertRow("site_cms_overrides", row, "override_key")
-        val updatedMap = (memoryCmsOverrides ?: emptyMap()) + (key to value)
-        memoryCmsOverrides = updatedMap
-        memoryCmsFetchedAtMs = System.currentTimeMillis()
     }
 
     suspend fun deleteCmsOverride(key: String) {
         api.deleteRows("site_cms_overrides", "override_key=eq.${SupabaseApi.encodeParam(key)}")
-        memoryCmsOverrides = memoryCmsOverrides?.minus(key)
-        memoryCmsFetchedAtMs = System.currentTimeMillis()
     }
 
     suspend fun uploadCmsCrestLogo(fileName: String, bytes: ByteArray, mimeType: String, updatedBy: String): String {
@@ -1112,8 +1068,8 @@ class SaraswatiErpRepository(
         )
     }
 
-    suspend fun upsertTermLedgerRows(rows: List<TermLedgerEntryRecord>, updatedBy: String): Boolean {
-        if (rows.isEmpty()) return true
+    suspend fun upsertTermLedgerRows(rows: List<TermLedgerEntryRecord>, updatedBy: String) {
+        if (rows.isEmpty()) return
         val now = nowIso()
         val arr = JSONArray()
         val dedup = rows.associateBy {
@@ -1144,19 +1100,7 @@ class SaraswatiErpRepository(
                 put("updated_at", now)
             })
         }
-        val first = rows.first()
-        return baseRepo.executeWithOfflineQueue(
-            tableName = "student_exam_ledger",
-            method = "UPSERT",
-            bodyJson = arr.toString(),
-            filterQuery = "session_year=eq.${SupabaseApi.encodeParam(first.sessionYear)}&exam_term=eq.${SupabaseApi.encodeParam(first.examTerm)}&class_name=eq.${SupabaseApi.encodeParam(first.className)}&subject_name=eq.${SupabaseApi.encodeParam(first.subjectName)}",
-            onConflict = "session_year,exam_term,class_name,student_roll_no,subject_name",
-            recordKey = "${first.className} · ${first.subjectName} (${first.examTerm})",
-            summaryLabel = "Exam Ledger ${first.className} · ${first.subjectName} (${rows.size} students)",
-            baseRemoteUpdatedAtIso = first.updatedAt,
-        ) {
-            api.upsertRows("student_exam_ledger", arr, "session_year,exam_term,class_name,student_roll_no,subject_name")
-        }
+        api.upsertRows("student_exam_ledger", arr, "session_year,exam_term,class_name,student_roll_no,subject_name")
     }
 
     suspend fun upsertExamPublishSetting(
@@ -1309,22 +1253,16 @@ class SaraswatiErpRepository(
         className: String,
         rollNo: String,
     ): PublicReportCardVerificationResult {
-        if (!SupabaseConfig.isConfigured) {
-            return verifyReportCardFromLocalCache(sessionYear, className, rollNo)
-        }
         val pubArr = runCatching {
             api.selectArray(
                 "exam_publish_settings",
                 "select=*&session_year=eq.${SupabaseApi.encodeParam(sessionYear)}&class_name=eq.${SupabaseApi.encodeParam(className)}",
                 useAnonOnly = true,
             )
-        }.getOrElse { err ->
-            if (SupabaseConfig.isBackendKeyIssue(err)) {
-                return verifyReportCardFromLocalCache(sessionYear, className, rollNo)
-            }
+        }.getOrElse {
             return PublicReportCardVerificationResult(
                 verified = false,
-                reason = "Live verification offline right now. Please retry when internet is available.",
+                reason = it.message ?: "Unable to verify report card publication status.",
             )
         }
         val settings = (0 until pubArr.length()).mapNotNull { i ->
@@ -1464,70 +1402,6 @@ class SaraswatiErpRepository(
         return PublicReportCardVerificationResult(verified = true, reportCard = card, publishSetting = liveSetting)
     }
 
-    private suspend fun verifyReportCardFromLocalCache(
-        sessionYear: String,
-        className: String,
-        rollNo: String,
-    ): PublicReportCardVerificationResult {
-        val normRoll = ExamEngineLogic.normalizeRoll(rollNo)
-        val cachedStudents = baseRepo.readCachedStudents()
-        val allStudents = if (cachedStudents.isNotEmpty()) cachedStudents else com.example.utils.AppReviewAuth.sampleStudents()
-        val classStudents = allStudents.filter { it.className == className && it.deletedAt.isNullOrBlank() }
-        val target = classStudents.firstOrNull { ExamEngineLogic.normalizeRoll(it.rollNo) == normRoll }
-            ?: return PublicReportCardVerificationResult(
-                verified = false,
-                reason = "No student record found in local cache for $className Roll No. $rollNo (Demo example: Class 10, Roll 1 or 2). Add SUPABASE_ANON_KEY in Cloud Sync Secrets for live database lookup.",
-            )
-
-        val ledger = baseRepo.fetchTermLedger(sessionYear, className).ifEmpty {
-            com.example.utils.AppReviewAuth.sampleMarks()
-                .filter { it.className == className }
-                .mapIndexed { idx, m ->
-                    TermLedgerEntryRecord(
-                        id = "demo-led-$idx",
-                        sessionYear = sessionYear,
-                        className = m.className,
-                        section = m.section,
-                        examTerm = m.examTerm,
-                        studentRollNo = m.rollNo,
-                        studentName = m.studentName,
-                        subjectName = m.subject,
-                        writtenMarks = m.theoryMarks,
-                        oralMarks = 0.0,
-                        practicalMarks = m.practicalMarks,
-                        totalMarks = m.theoryMarks + m.practicalMarks,
-                    )
-                }
-        }
-        val schemes = runCatching { fetchClassExamSchemes(sessionYear) }.getOrDefault(emptyList())
-        val cachedSettings = runCatching { baseRepo.fetchExamPublishSettings(sessionYear) }.getOrDefault(emptyList())
-        val liveSetting = cachedSettings.firstOrNull { it.className == className && ExamEngineLogic.isPublishSettingLive(it) }
-            ?: ExamPublishSettingRecord(
-                id = "offline-pub-$className",
-                sessionYear = sessionYear,
-                className = className,
-                examTerm = "Yearly",
-                workflowStage = "8_PUBLISHED",
-                resultStatus = "Published",
-                isLocked = true,
-                publishedByCt = "Offline / Demo Verification",
-            )
-
-        val card = ExamEngineLogic.computeCumulativeReportCard(
-            student = target,
-            allClassLedgerRows = ledger,
-            allClassSchemes = schemes,
-            allClassStudents = classStudents,
-            evalMeta = null,
-            sessionYear = sessionYear,
-        )
-        return PublicReportCardVerificationResult(
-            verified = true,
-            reportCard = card,
-            publishSetting = liveSetting,
-        )
-    }
-
     // =========================================================================
     // ADDITIONAL PARITY MUTATIONS: FEES STRUCTURE, ARCHIVE RESTORE, SEATING PLAN
     // =========================================================================
@@ -1625,172 +1499,5 @@ class SaraswatiErpRepository(
 
     suspend fun deleteSeatingPlan(id: String) {
         api.deleteRows("exam_seating_plans", "id=eq.${SupabaseApi.encodeParam(id)}")
-    }
-
-    // =========================================================================
-    // NO-CODE DYNAMIC CUSTOM PAGES (public.custom_pages + CMS fallback)
-    // =========================================================================
-    suspend fun readCachedCustomPages(): List<CustomPageRecord> {
-        val cached = cacheDao.getTable("custom_pages_all") ?: return emptyList()
-        val arr = runCatching { JSONArray(cached.payloadJson) }.getOrNull() ?: return emptyList()
-        return parseCustomPagesArray(arr)
-    }
-
-    suspend fun fetchCustomPages(): List<CustomPageRecord> {
-        val arr = try {
-            val res = api.selectArray("custom_pages", "select=*&order=updated_at.desc", useAnonOnly = true)
-            cacheDao.putTable(CachedTableEntity("custom_pages_all", res.toString(), System.currentTimeMillis()))
-            res
-        } catch (_: Exception) {
-            try {
-                val res = api.selectArray("custom_pages", "select=*&order=updated_at.desc", useAnonOnly = false)
-                cacheDao.putTable(CachedTableEntity("custom_pages_all", res.toString(), System.currentTimeMillis()))
-                res
-            } catch (_: Exception) {
-                val fallbackRaw = readErpJsonString(KEY_CUSTOM_PAGES_FALLBACK)
-                if (!fallbackRaw.isNullOrBlank()) {
-                    runCatching { JSONArray(fallbackRaw) }.getOrElse { JSONArray() }
-                } else {
-                    val cached = cacheDao.getTable("custom_pages_all")
-                    if (cached != null) runCatching { JSONArray(cached.payloadJson) }.getOrElse { JSONArray() } else JSONArray()
-                }
-            }
-        }
-        return parseCustomPagesArray(arr)
-    }
-
-    suspend fun upsertCustomPage(page: CustomPageRecord, actor: RoleProfile): List<CustomPageRecord> {
-        val cleanSlug = com.example.utils.CustomPagesLogic.sanitizeSlug(page.slug.ifBlank { page.title })
-        val cleanId = page.id.ifBlank { "page-${System.currentTimeMillis()}-${(100..999).random()}" }
-        val now = nowIso()
-        val normalized = page.copy(
-            id = cleanId,
-            title = page.title.trim(),
-            slug = cleanSlug,
-            subtitle = page.subtitle.trim(),
-            bannerImageUrl = page.bannerImageUrl?.trim()?.takeIf { it.isNotBlank() },
-            redirectUrl = page.redirectUrl?.trim()?.takeIf { it.isNotBlank() },
-            updatedBy = actor.userName,
-            updatedAt = now,
-        )
-        val row = JSONObject().apply {
-            put("id", normalized.id)
-            put("title", normalized.title)
-            put("slug", normalized.slug)
-            put("subtitle", normalized.subtitle)
-            put("content", normalized.content)
-            if (normalized.bannerImageUrl != null) put("banner_image_url", normalized.bannerImageUrl) else put("banner_image_url", JSONObject.NULL)
-            put("accent_color", normalized.accentColorHex)
-            put("show_in_navbar", normalized.showInNavbar)
-            put("is_published", normalized.isPublished)
-            if (normalized.redirectUrl != null) put("redirect_url", normalized.redirectUrl) else put("redirect_url", JSONObject.NULL)
-            put("updated_by", normalized.updatedBy)
-            put("updated_at", normalized.updatedAt)
-        }
-        val existing = fetchCustomPages()
-        val next = listOf(normalized) + existing.filterNot { it.id == normalized.id || it.slug == normalized.slug }
-
-        val tableSucceeded = runCatching {
-            api.upsertRow("custom_pages", row, "slug")
-        }.isSuccess
-
-        if (!tableSucceeded) {
-            writeErpJsonString(KEY_CUSTOM_PAGES_FALLBACK, serializeCustomPages(next), actor.userName)
-        }
-        cacheDao.putTable(CachedTableEntity("custom_pages_all", serializeCustomPages(next), System.currentTimeMillis()))
-
-        appendSecurityAuditEvent(
-            branchId = "branch-hq",
-            module = "CMS Pages",
-            severity = "INFO",
-            actorName = actor.userName,
-            actorRole = actor.role.wireValue,
-            action = "CUSTOM_PAGE_SAVED",
-            targetResource = "#page/${normalized.slug}",
-            summary = "Saved custom page '${normalized.title}' (navbar=${normalized.showInNavbar}, published=${normalized.isPublished})",
-        )
-        return next
-    }
-
-    suspend fun deleteCustomPage(pageId: String, actor: RoleProfile): List<CustomPageRecord> {
-        val existing = fetchCustomPages()
-        val target = existing.firstOrNull { it.id == pageId }
-        val next = existing.filterNot { it.id == pageId }
-
-        val tableDeleted = runCatching {
-            api.deleteRows("custom_pages", "id=eq.${SupabaseApi.encodeParam(pageId)}")
-        }.isSuccess
-
-        if (!tableDeleted || !readErpJsonString(KEY_CUSTOM_PAGES_FALLBACK).isNullOrBlank()) {
-            writeErpJsonString(KEY_CUSTOM_PAGES_FALLBACK, serializeCustomPages(next), actor.userName)
-        }
-        cacheDao.putTable(CachedTableEntity("custom_pages_all", serializeCustomPages(next), System.currentTimeMillis()))
-
-        if (target != null) {
-            appendSecurityAuditEvent(
-                branchId = "branch-hq",
-                module = "CMS Pages",
-                severity = "WARN",
-                actorName = actor.userName,
-                actorRole = actor.role.wireValue,
-                action = "CUSTOM_PAGE_DELETED",
-                targetResource = "#page/${target.slug}",
-                summary = "Deleted custom page '${target.title}'",
-            )
-        }
-        return next
-    }
-
-    suspend fun uploadCustomPageMedia(fileName: String, bytes: ByteArray, mimeType: String): String {
-        val safe = fileName.replace(Regex("[^A-Za-z0-9._-]"), "_")
-        val path = "cms/pages/${System.currentTimeMillis()}_$safe"
-        api.uploadStorageBytes(path, bytes, mimeType)
-        return "${SupabaseConfig.url}/storage/v1/object/public/${SupabaseConfig.bucket}/$path"
-    }
-
-    private fun parseCustomPagesArray(arr: JSONArray): List<CustomPageRecord> {
-        return (0 until arr.length()).mapNotNull { i ->
-            val o = arr.optJSONObject(i) ?: return@mapNotNull null
-            val title = o.optString("title")
-            val slug = o.optString("slug")
-            if (title.isBlank() && slug.isBlank()) return@mapNotNull null
-            CustomPageRecord(
-                id = o.optString("id").ifBlank { "page-$slug" },
-                title = title,
-                slug = slug.ifBlank { com.example.utils.CustomPagesLogic.sanitizeSlug(title) },
-                subtitle = o.optString("subtitle"),
-                content = o.optString("content"),
-                bannerImageUrl = o.optString("banner_image_url").ifBlank { o.optString("bannerImageUrl") }
-                    .takeIf { it.isNotBlank() && it != "null" },
-                accentColorHex = o.optString("accent_color").ifBlank { o.optString("accentColorHex", "#3730A3") },
-                showInNavbar = if (o.has("show_in_navbar")) o.optBoolean("show_in_navbar", true) else o.optBoolean("showInNavbar", true),
-                isPublished = if (o.has("is_published")) o.optBoolean("is_published", true) else o.optBoolean("isPublished", true),
-                redirectUrl = o.optString("redirect_url").ifBlank { o.optString("redirectUrl") }
-                    .takeIf { it.isNotBlank() && it != "null" },
-                updatedBy = o.optString("updated_by").ifBlank { o.optString("updatedBy") },
-                updatedAt = o.optString("updated_at").ifBlank { o.optString("updatedAt") },
-            )
-        }
-    }
-
-    private fun serializeCustomPages(pages: List<CustomPageRecord>): String {
-        val arr = JSONArray()
-        pages.forEach { p ->
-            arr.put(JSONObject().apply {
-                put("id", p.id)
-                put("title", p.title)
-                put("slug", p.slug)
-                put("subtitle", p.subtitle)
-                put("content", p.content)
-                if (!p.bannerImageUrl.isNullOrBlank()) put("banner_image_url", p.bannerImageUrl)
-                put("accent_color", p.accentColorHex)
-                put("show_in_navbar", p.showInNavbar)
-                put("is_published", p.isPublished)
-                if (!p.redirectUrl.isNullOrBlank()) put("redirect_url", p.redirectUrl)
-                put("updated_by", p.updatedBy)
-                put("updated_at", p.updatedAt)
-            })
-        }
-        return arr.toString()
     }
 }

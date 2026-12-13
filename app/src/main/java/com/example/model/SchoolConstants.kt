@@ -1,7 +1,3 @@
-/*
- * SARASWATI Smart School OS
- * Developed & Authored by Shashwat Mishra
- */
 package com.example.model
 
 import com.example.R
@@ -9,10 +5,6 @@ import com.example.R
 object SchoolConstants {
     const val PORTAL_NAME = "SARASWATI"
     const val PORTAL_TAGLINE = "Saraswati Smart School OS"
-    const val DEVELOPER_NAME = "Shashwat Mishra"
-    const val DEVELOPER_ROLE = "Lead Architect & Android Developer"
-    const val DEVELOPER_CREDIT = "Designed & Developed by Shashwat Mishra"
-    const val APP_VERSION_LABEL = "v1.0 · Build 2026"
     const val SCHOOL_NAME = "Saraswati Shishu Vidya Mandir"
     const val SHORT_NAME = "SARASWATI"
     const val MOTTO = "सा विद्या या विमुक्तये | Nurturing Values, Excellence & Modern Learning"
@@ -74,7 +66,7 @@ object SchoolConstants {
         "Digital Report Cards",
         "CCTV Safe Campus",
         "Transport Coverage",
-        "Smart Exam Preparation",
+        "AI Exam Preparation",
         "Parent Connect Portal"
     )
 
@@ -171,12 +163,12 @@ object SchoolConstants {
             subtitle = "Class IX to Class XII",
             badge = "Board Mastery & Career Readiness",
             highlights = listOf(
-                "Chapter-wise pre-boards crafted with SARASWATI Paper Studio and teacher review.",
+                "Chapter-wise pre-boards crafted with SARASWATI AI Paper Studio and teacher review.",
                 "Full CBSE practical readiness with structured lab manuals and supervision.",
                 "Subject-wise marks registers, rank analysis, and parent-teacher review sessions."
             ),
-            focusTitle = "CBSE Board preparation, Science & Commerce streams with smart practice",
-            summary = "Rigorous board-aligned mentoring combining NCERT depth, practical lab assessments, SARASWATI curated mock test papers, and personalized teacher feedback.",
+            focusTitle = "CBSE Board preparation, Science & Commerce streams with AI-assisted practice",
+            summary = "Rigorous board-aligned mentoring combining NCERT depth, practical lab assessments, SARASWATI AI-generated mock test papers, and personalized teacher feedback.",
             subjects = listOf(
                 "Physics, Chemistry & Biology / Mathematics",
                 "Accountancy, Business Studies & Economics",
@@ -186,7 +178,7 @@ object SchoolConstants {
                 "Board Mock Series & Practical Viva"
             ),
             pillars = listOf(
-                "Board-Pattern Test Series" to "Chapter-wise pre-boards crafted with SARASWATI Paper Studio and teacher review.",
+                "Board-Pattern Test Series" to "Chapter-wise pre-boards crafted with SARASWATI AI Paper Studio and teacher review.",
                 "Dedicated Practical Labs" to "Full CBSE practical readiness with structured lab manuals and supervision.",
                 "Individual Progress Tracking" to "Subject-wise marks registers, rank analysis, and parent-teacher review sessions."
             )

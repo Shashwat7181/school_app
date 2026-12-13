@@ -1,11 +1,9 @@
 package com.example.ui.portals
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -21,7 +19,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -34,7 +31,6 @@ import com.example.model.UserRole
 import com.example.ui.components.*
 import com.example.ui.theme.*
 import com.example.utils.AcademicLogic
-import com.example.utils.ExecutiveAnalyticsLogic
 
 @Composable
 fun PrincipalDashboardScreen(
@@ -44,7 +40,6 @@ fun PrincipalDashboardScreen(
 ) {
     val cs = MaterialTheme.colorScheme
     val ext = LocalSaraswatiColors.current
-    val activeFest = LocalActiveFestival.current
 
     val students by viewModel.students.collectAsStateWithLifecycle()
     val profiles by viewModel.profiles.collectAsStateWithLifecycle()
@@ -54,28 +49,9 @@ fun PrincipalDashboardScreen(
     val inquiries by viewModel.inquiries.collectAsStateWithLifecycle()
     val leaves by viewModel.leaves.collectAsStateWithLifecycle()
     val feeTransactions by viewModel.feeTransactions.collectAsStateWithLifecycle()
-    val feeRecords by viewModel.feeRecords.collectAsStateWithLifecycle()
-    val feeAccounts by viewModel.feeAccounts.collectAsStateWithLifecycle()
-    val feeStructures by viewModel.feeStructures.collectAsStateWithLifecycle()
-    val marksRows by viewModel.marksRows.collectAsStateWithLifecycle()
-    val syllabusTopics by viewModel.syllabusTopics.collectAsStateWithLifecycle()
-    val cmsOverrides by viewModel.cmsOverrides.collectAsStateWithLifecycle()
 
     val metrics = remember(students, profiles, attendance, homework) {
         AcademicLogic.computeDashboardMetrics(students, profiles, attendance, homework)
-    }
-    val execSummary = remember(students, attendance, marksRows, feeRecords, feeAccounts, feeStructures, feeTransactions, syllabusTopics, inquiries) {
-        ExecutiveAnalyticsLogic.buildInstitutionalSummary(
-            students = students,
-            attendance = attendance,
-            marksRows = marksRows,
-            feeRecords = feeRecords,
-            feeAccounts = feeAccounts,
-            feeStructures = feeStructures,
-            feeTransactions = feeTransactions,
-            syllabusTopics = syllabusTopics,
-            inquiries = inquiries,
-        )
     }
     val newInquiries = remember(inquiries) { inquiries.count { it.status == "New" } }
     val pendingLeaves = remember(leaves) { leaves.count { it.status == "Pending" } }
@@ -91,7 +67,6 @@ fun PrincipalDashboardScreen(
     }
 
     var showNoticeDialog by remember { mutableStateOf(false) }
-    var showFestivalDialog by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -101,152 +76,44 @@ fun PrincipalDashboardScreen(
         // Institutional Command Header matching PrincipalDashboard.tsx
         item {
             BouncyEntrance {
-                Surface(
-                    shape = MaterialTheme.shapes.large,
-                    color = Color.Transparent,
-                    border = BorderStroke(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.28f), ext.saffron.copy(alpha = 0.55f)))),
-                    shadowElevation = 6.dp,
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(MaterialTheme.shapes.large)
+                        .background(Brush.linearGradient(listOf(IndigoMidnight, IndigoDeep))),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(MaterialTheme.shapes.large)
-                            .background(Brush.linearGradient(listOf(ext.heroStart, ext.heroEnd)))
-                            .shimmerSheen(maxAlpha = 0.09f, durationMillis = 4200),
-                    ) {
-                        FestivalAmbientCanvas(festivalResult = activeFest, modifier = Modifier.matchParentSize())
-                        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                StatusBadge(
-                                    activeFest?.let { "${it.festival.badgeEmoji} ${it.festival.hindiTitle}" } ?: "Institutional Command",
-                                    BadgeTone.SAFFRON,
-                                )
-                                RotatingCrestRing(size = 42.dp, ringColor = ext.saffron)
-                            }
-                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(
-                                    "Pranam, ${profile.userName}",
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    color = Color.White,
-                                    fontWeight = FontWeight.ExtraBold,
-                                )
-                                Text(
-                                    "${SchoolConstants.SCHOOL_NAME} · ${SchoolConstants.AFFILIATION}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Color.White.copy(alpha = 0.82f),
-                                )
-                            }
-                            Row(
-                                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                HeroGlassPill(
-                                    label = "Post Notice",
-                                    icon = Icons.Default.Add,
-                                    isPrimary = true,
-                                    onClick = { showNoticeDialog = true },
-                                )
-                                HeroGlassPill(
-                                    label = "10x Tools",
-                                    icon = Icons.Default.Bolt,
-                                    onClick = { onNavigate(NavView.SMART_HUB) },
-                                )
-                                HeroGlassPill(
-                                    label = "Executive BI",
-                                    icon = Icons.Default.Insights,
-                                    onClick = { onNavigate(NavView.ANALYTICS) },
-                                )
-                                HeroGlassPill(
-                                    label = "$newInquiries Inquiries",
-                                    icon = Icons.Default.ContactPhone,
-                                    onClick = { onNavigate(NavView.INQUIRIES) },
-                                )
-                                HeroGlassPill(
-                                    label = "$pendingLeaves Leaves",
-                                    icon = Icons.Default.EventBusy,
-                                    onClick = { onNavigate(NavView.LEAVE) },
-                                )
-                                HeroGlassPill(
-                                    label = activeFest?.festival?.badgeEmoji ?: "Theme",
-                                    icon = Icons.Default.Celebration,
-                                    onClick = { showFestivalDialog = true },
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 1-Tap Admin Quick Actions Hub for effortless daily operations
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionHeader("1-Tap Admin Actions", "Fast access to everyday campus tasks")
-                val row1 = listOf(
-                    Triple("Attendance", Icons.Default.FactCheck) { onNavigate(NavView.ATTENDANCE) },
-                    Triple("Collect Fees", Icons.Default.AccountBalanceWallet) { onNavigate(NavView.FEES) },
-                    Triple("Students", Icons.Default.Groups) { onNavigate(NavView.STUDENTS) },
-                    Triple("Post Notice", Icons.Default.Campaign) { showNoticeDialog = true },
-                )
-                val row2 = listOf(
-                    Triple("Exam Dhadha", Icons.Default.Grading) { onNavigate(NavView.EXAM_ENGINE) },
-                    Triple("Certificates", Icons.Default.Verified) { onNavigate(NavView.CERTIFICATES) },
-                    Triple("PTM Slots", Icons.Default.EventAvailable) { onNavigate(NavView.PTM_BOOKING) },
-                    Triple("Library", Icons.Default.LocalLibrary) { onNavigate(NavView.LIBRARY) },
-                )
-                val row3 = listOf(
-                    Triple("Toppers", Icons.Default.EmojiEvents) { onNavigate(NavView.TOPPER_ALUMNI) },
-                    Triple("Festival", activeFest?.let { festivalAccentVector(it.festival.motif) } ?: Icons.Default.Celebration) { showFestivalDialog = true },
-                    Triple("Pages CMS", Icons.Default.Web) { onNavigate(NavView.PAGES_MANAGER) },
-                    Triple("Export PDF", Icons.Default.CloudDownload) { onNavigate(NavView.EXPORT) },
-                )
-                listOf(row1, row2, row3).forEach { rowItems ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        rowItems.forEach { (label, icon, onClickAction) ->
-                            GlassmorphicCard(
-                                accentColor = cs.primary,
-                                cornerRadius = 16.dp,
-                                onClick = onClickAction,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("admin_quick_${label.lowercase().replace(" ", "_")}"),
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 11.dp, horizontal = 4.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(36.dp)
-                                            .clip(CircleShape)
-                                            .background(
-                                                Brush.linearGradient(
-                                                    listOf(cs.primary.copy(alpha = 0.22f), ext.saffron.copy(alpha = 0.16f)),
-                                                ),
-                                            ),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(icon, contentDescription = label, tint = cs.primary, modifier = Modifier.size(18.dp))
-                                    }
-                                    Text(
-                                        label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                    )
-                                }
-                            }
+                    Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        StatusBadge("Institutional Command Dashboard", BadgeTone.SAFFRON)
+                        Text(
+                            "Pranam, ${profile.userName}",
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            "${SchoolConstants.SCHOOL_NAME} · ${SchoolConstants.AFFILIATION}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.82f),
+                        )
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            AssistChip(
+                                onClick = { showNoticeDialog = true },
+                                label = { Text("+ Post Notice") },
+                                colors = AssistChipDefaults.assistChipColors(containerColor = SaffronBright, labelColor = IndigoMidnight),
+                            )
+                            AssistChip(
+                                onClick = { onNavigate(NavView.INQUIRIES) },
+                                label = { Text("$newInquiries New Inquiries") },
+                                colors = AssistChipDefaults.assistChipColors(containerColor = Color.White.copy(alpha = 0.14f), labelColor = Color.White),
+                            )
+                            AssistChip(
+                                onClick = { onNavigate(NavView.LEAVE) },
+                                label = { Text("$pendingLeaves Pending Leaves") },
+                                colors = AssistChipDefaults.assistChipColors(containerColor = Color.White.copy(alpha = 0.14f), labelColor = SaffronGold),
+                            )
                         }
                     }
                 }
@@ -255,49 +122,52 @@ fun PrincipalDashboardScreen(
 
         // Morning Assembly Spotlight Banner
         item {
-            MorningAssemblyBannerCard()
+            BouncyEntrance(delayMillis = 40) {
+                MorningAssemblyBannerCard()
+            }
         }
 
-        // SARASWATI Question Paper Studio Spotlight Banner
+        // SARASWATI AI Paper Studio Spotlight Banner matching PrincipalDashboard.tsx
         item {
-            Surface(
-                shape = MaterialTheme.shapes.large,
-                color = Color.Transparent,
-                border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.45f)),
-                modifier = Modifier.clickable { onNavigate(NavView.PAPER_STUDIO) },
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(MaterialTheme.shapes.large)
-                        .background(Brush.horizontalGradient(listOf(ext.heroStart, ext.heroEnd, cs.primary)))
-                        .shimmerSheen(maxAlpha = 0.11f, durationMillis = 3600),
+            BouncyEntrance(delayMillis = 60) {
+                Surface(
+                    shape = MaterialTheme.shapes.large,
+                    color = Color.Transparent,
+                    border = BorderStroke(1.dp, IndigoPrimary.copy(alpha = 0.45f)),
+                    modifier = Modifier.clickable { onNavigate(NavView.PAPER_STUDIO) },
                 ) {
-                    FestivalAmbientCanvas(festivalResult = activeFest, modifier = Modifier.matchParentSize())
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(activeFest?.let { festivalAccentVector(it.festival.motif) } ?: Icons.Default.Description, contentDescription = null, tint = ext.saffron)
-                            Text("SARASWATI QUESTION PAPER STUDIO", style = MaterialTheme.typography.labelMedium, color = ext.saffron, fontWeight = FontWeight.Bold)
-                        }
-                        Text(
-                            "Generate Bilingual CBSE Question Papers & Exam Dhadha Workflows",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(
-                                onClick = { onNavigate(NavView.PAPER_STUDIO) },
-                                colors = ButtonDefaults.buttonColors(containerColor = ext.saffron, contentColor = ext.heroStart),
-                            ) {
-                                Text("Launch Paper Studio", fontWeight = FontWeight.Bold)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(MaterialTheme.shapes.large)
+                            .background(Brush.horizontalGradient(listOf(Color(0xFF1E1B4B), IndigoDeep, Color(0xFF312E81))))
+                            .padding(16.dp),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = SaffronBright)
+                                Text("SARASWATI AI QUESTION PAPER STUDIO", style = MaterialTheme.typography.labelMedium, color = SaffronBright, fontWeight = FontWeight.Bold)
                             }
-                            OutlinedButton(
-                                onClick = { onNavigate(NavView.EXAM_ENGINE) },
-                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.4f)),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                            ) {
-                                Text("Exam Dhadha")
+                            Text(
+                                "Generate Bilingual CBSE Question Papers & Exam Dhadha Workflows",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = { onNavigate(NavView.PAPER_STUDIO) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = SaffronBright, contentColor = IndigoMidnight),
+                                ) {
+                                    Text("Launch Paper Studio", fontWeight = FontWeight.Bold)
+                                }
+                                OutlinedButton(
+                                    onClick = { onNavigate(NavView.EXAM_ENGINE) },
+                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.4f)),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                                ) {
+                                    Text("Exam Dhadha")
+                                }
                             }
                         }
                     }
@@ -355,17 +225,19 @@ fun PrincipalDashboardScreen(
 
         // Attendance Bar Chart & 365-Day / Academic Matrix Heatmap
         item {
-            BouncyEntrance(delayMillis = 120) {
-                GlassmorphicCard(accentColor = cs.primary) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        SectionHeader(
-                            title = "5-Day Attendance Pulse",
-                            subtitle = "Computed live from Supabase attendance registers",
-                            actionLabel = "Mark Today",
-                            onAction = { onNavigate(NavView.ATTENDANCE) },
-                        )
-                        AttendanceBarChart(points = metrics.attendanceTrend)
-                    }
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = cs.surface,
+                border = BorderStroke(1.dp, ext.cardBorder),
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SectionHeader(
+                        title = "5-Day Attendance Pulse",
+                        subtitle = "Computed live from Supabase attendance registers",
+                        actionLabel = "Mark Today",
+                        onAction = { onNavigate(NavView.ATTENDANCE) },
+                    )
+                    AttendanceBarChart(points = metrics.attendanceTrend)
                 }
             }
         }
@@ -377,49 +249,6 @@ fun PrincipalDashboardScreen(
             )
         }
 
-        // Executive BI & Predictive Risk Radar Spotlight
-        item {
-            GlassmorphicCard(
-                accentColor = ext.saffron,
-                enableShimmer = true,
-                onClick = { onNavigate(NavView.ANALYTICS) },
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    AnimatedProgressRing(
-                        progress = execSummary.compositeScore / 100f,
-                        label = "${execSummary.compositeScore}",
-                        color = ext.saffron,
-                        modifier = Modifier.size(64.dp),
-                    )
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        StatusBadge("Executive BI & Risk Radar", BadgeTone.INDIGO)
-                        Text("Institutional Health Score", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text(
-                            "${execSummary.criticalRiskCount + execSummary.watchRiskCount} student alerts · Fee ${execSummary.feeCollectionPct}% · NEP ${execSummary.nepReadiness.readinessPct}%",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = ext.mutedText,
-                        )
-                    }
-                    FilledTonalIconButton(
-                        onClick = { onNavigate(NavView.ANALYTICS) },
-                        modifier = Modifier.minimumInteractiveComponentSize().testTag("principal_open_exec_bi"),
-                    ) {
-                        Icon(Icons.Default.Insights, contentDescription = "Open Executive BI Hub")
-                    }
-                }
-            }
-        }
-
-        if (execSummary.houseStandings.isNotEmpty()) {
-            item {
-                HouseStandingPodiumCard(standings = execSummary.houseStandings)
-            }
-        }
-
         // Quick ERP Modules
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -429,7 +258,6 @@ fun PrincipalDashboardScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     val quickList = listOf(
-                        Triple(NavView.IMPORTANT_DOWNLOADS, "Important Downloads", Icons.Default.DownloadForOffline),
                         Triple(NavView.MARKS, "Marks Entry", Icons.Default.WorkspacePremium),
                         Triple(NavView.EXAM_ENGINE, "Exam Dhadha", Icons.Default.Grading),
                         Triple(NavView.ID_CARDS, "ID & Admit Cards", Icons.Default.Badge),
@@ -567,16 +395,6 @@ fun PrincipalDashboardScreen(
                 viewModel.addNotice(title, audience, priority)
                 showNoticeDialog = false
             },
-        )
-    }
-
-    if (showFestivalDialog) {
-        QuickFestivalSwitcherDialog(
-            currentMode = cmsOverrides["site.festival_theme"] ?: "auto",
-            activeFestival = activeFest,
-            canEdit = true,
-            onSelectFestivalMode = { mode -> viewModel.setFestivalThemeMode(mode) },
-            onDismiss = { showFestivalDialog = false },
         )
     }
 }

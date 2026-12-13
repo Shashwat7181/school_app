@@ -1,7 +1,3 @@
-/*
- * SARASWATI Smart School OS
- * Developed & Authored by Shashwat Mishra
- */
 package com.example
 
 import android.os.Bundle
@@ -10,8 +6,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.animation.*
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
@@ -27,13 +21,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.model.UserRole
 import com.example.ui.auth.BiometricGateScreen
 import com.example.ui.auth.LoginScreen
 import com.example.ui.onboarding.OnboardingScreen
 import com.example.ui.portals.AppShell
 import com.example.ui.publicsite.PublicSchoolScreen
-import com.example.ui.splash.SplashScreen
 import com.example.ui.theme.LocalCrestLogoUrl
 import com.example.ui.theme.LocalSaraswatiColors
 import com.example.ui.theme.SaraswatiTheme
@@ -41,7 +33,6 @@ import com.example.utils.BiometricHelper
 import kotlinx.coroutines.delay
 
 private enum class RootRoute {
-    SPLASH,
     ONBOARDING,
     PUBLIC_SITE,
     LOGIN,
@@ -61,24 +52,15 @@ class MainActivity : FragmentActivity() {
             val showOnboarding by viewModel.showOnboarding.collectAsStateWithLifecycle()
             val currentProfile by viewModel.currentProfile.collectAsStateWithLifecycle()
             val biometricLocked by viewModel.biometricLocked.collectAsStateWithLifecycle()
-            val designerPublicStudioMode by viewModel.designerPublicStudioMode.collectAsStateWithLifecycle()
             val crestLogoUrl by viewModel.crestLogoUrl.collectAsStateWithLifecycle()
-            val activeFestival by viewModel.activeFestival.collectAsStateWithLifecycle()
             val toast by viewModel.toast.collectAsStateWithLifecycle()
 
             var wantsLoginScreen by remember { mutableStateOf(false) }
-            var splashCompleted by remember { mutableStateOf(false) }
-
-            LaunchedEffect(Unit) {
-                delay(220)
-                splashCompleted = true
-            }
 
             val activeRoute = when {
-                !splashCompleted || !onboardingInitialized -> RootRoute.SPLASH
+                !onboardingInitialized -> RootRoute.PUBLIC_SITE
                 showOnboarding -> RootRoute.ONBOARDING
                 currentProfile != null && biometricLocked -> RootRoute.BIOMETRIC_GATE
-                currentProfile?.role == UserRole.DESIGNER && designerPublicStudioMode -> RootRoute.PUBLIC_SITE
                 currentProfile != null -> RootRoute.PORTAL
                 wantsLoginScreen -> RootRoute.LOGIN
                 else -> RootRoute.PUBLIC_SITE
@@ -90,32 +72,23 @@ class MainActivity : FragmentActivity() {
 
             LaunchedEffect(toast?.id) {
                 if (toast != null) {
-                    delay(2600)
+                    delay(3200)
                     viewModel.dismissToast()
                 }
             }
 
             CompositionLocalProvider(LocalCrestLogoUrl provides crestLogoUrl) {
-                SaraswatiTheme(darkTheme = isDarkMode, activeFestival = activeFestival) {
+                SaraswatiTheme(darkTheme = isDarkMode) {
                     Box(modifier = Modifier.fillMaxSize()) {
                     AnimatedContent(
                         targetState = activeRoute,
                         transitionSpec = {
-                            (fadeIn(tween(55)) + scaleIn(
-                                initialScale = 0.985f,
-                                animationSpec = spring(dampingRatio = 0.88f, stiffness = 1350f),
-                            ))
-                                .togetherWith(fadeOut(tween(45)))
+                            (fadeIn(tween(240)) + slideInVertically(tween(240)) { it / 24 })
+                                .togetherWith(fadeOut(tween(180)))
                         },
                         label = "rootNavigation",
                     ) { route ->
                         when (route) {
-                            RootRoute.SPLASH -> {
-                                SplashScreen(
-                                    onSkipSplash = { splashCompleted = true },
-                                )
-                            }
-
                             RootRoute.ONBOARDING -> {
                                 OnboardingScreen(
                                     onFinish = { viewModel.completeOnboarding() },
@@ -129,15 +102,11 @@ class MainActivity : FragmentActivity() {
                                 val inquirySuccess by viewModel.inquirySuccess.collectAsStateWithLifecycle()
                                 val tcBusy by viewModel.tcBusy.collectAsStateWithLifecycle()
                                 val tcResult by viewModel.tcResult.collectAsStateWithLifecycle()
-                                val helpDeskMessages by viewModel.helpDeskMessages.collectAsStateWithLifecycle()
+                                val aiMessages by viewModel.aiMessages.collectAsStateWithLifecycle()
                                 val cmsOverrides by viewModel.cmsOverrides.collectAsStateWithLifecycle()
+                                val activeFestival by viewModel.activeFestival.collectAsStateWithLifecycle()
                                 val reportVerifyBusy by viewModel.reportVerifyBusy.collectAsStateWithLifecycle()
                                 val reportVerifyResult by viewModel.reportVerifyResult.collectAsStateWithLifecycle()
-                                val customPages by viewModel.customPages.collectAsStateWithLifecycle()
-                                val importantDownloads by viewModel.importantDownloads.collectAsStateWithLifecycle()
-                                val topperAlumni by viewModel.topperAlumni.collectAsStateWithLifecycle()
-                                val busyDownloadId by viewModel.busyDownloadId.collectAsStateWithLifecycle()
-                                val designerToolbarOpen by viewModel.designerToolbarOpen.collectAsStateWithLifecycle()
 
                                 PublicSchoolScreen(
                                     isDarkMode = isDarkMode,
@@ -145,11 +114,6 @@ class MainActivity : FragmentActivity() {
                                     onOpenLogin = { wantsLoginScreen = true },
                                     gallery = gallery,
                                     notices = notices,
-                                    importantDownloads = importantDownloads,
-                                    topperAlumni = topperAlumni,
-                                    busyDownloadId = busyDownloadId,
-                                    onDownloadOrOpen = viewModel::openOrDownloadDocument,
-                                    onShareDownload = viewModel::shareImportantDownload,
                                     inquiryBusy = inquiryBusy,
                                     inquirySuccess = inquirySuccess,
                                     onSubmitInquiry = viewModel::submitInquiry,
@@ -157,22 +121,13 @@ class MainActivity : FragmentActivity() {
                                     tcBusy = tcBusy,
                                     tcResult = tcResult,
                                     onVerifyTc = viewModel::verifyTc,
-                                    helpDeskMessages = helpDeskMessages,
-                                    onSendHelpDesk = viewModel::sendHelpDeskMessage,
+                                    aiMessages = aiMessages,
+                                    onSendAi = viewModel::sendAiMessage,
                                     cmsOverrides = cmsOverrides,
                                     activeFestival = activeFestival,
                                     reportVerifyBusy = reportVerifyBusy,
                                     reportVerifyResult = reportVerifyResult,
                                     onVerifyReportCard = viewModel::verifyPublicReportCard,
-                                    customPages = customPages,
-                                    loggedInProfile = currentProfile,
-                                    designerToolbarOpen = designerToolbarOpen,
-                                    onToggleDesignerToolbar = viewModel::toggleDesignerToolbar,
-                                    onSaveCmsOverride = viewModel::saveCmsOverride,
-                                    onSetFestivalMode = viewModel::setFestivalThemeMode,
-                                    onOpenDesignerPortal = viewModel::exitDesignerPublicStudioToPortal,
-                                    onSignOutDesigner = { viewModel.signOut { wantsLoginScreen = false } },
-                                    viewModel = viewModel,
                                 )
                             }
 
@@ -236,10 +191,8 @@ class MainActivity : FragmentActivity() {
                     // Global Toast Banner respecting status bars
                     AnimatedVisibility(
                         visible = toast != null,
-                        enter = fadeIn(tween(140)) + slideInVertically(
-                            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-                        ) { -it } + scaleIn(initialScale = 0.92f),
-                        exit = fadeOut(tween(110)) + slideOutVertically { -it },
+                        enter = fadeIn() + slideInVertically { -it },
+                        exit = fadeOut() + slideOutVertically { -it },
                         modifier = Modifier
                             .align(Alignment.TopCenter)
                             .statusBarsPadding()
